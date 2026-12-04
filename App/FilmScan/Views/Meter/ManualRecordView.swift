@@ -483,6 +483,8 @@ struct TopDial: View {
     /// 원을 그리며 돌린 각도 (반 바퀴를 넘어가도 같은 방향으로 이어진다)
     @State private var lastAngle: Double?
     @State private var turned = 0.0
+    /// 돌리는 동안 톱니 링이 손가락을 그대로 따라간다
+    @State private var dragging = false
 
     /// 칸 사이 각도: 글자 높이만큼은 벌리고, 많지 않으면 넉넉히
     private var step: Double {
@@ -496,8 +498,9 @@ struct TopDial: View {
     var body: some View {
         VStack(spacing: 4) {
             ZStack {
-                knob
                 ZStack {
+                    knob
+                    ZStack {
                     ForEach(labels.indices, id: \.self) { i in
                         Text(labels[i])
                             .font(.system(size: labels[i] == "·" ? 16 : size < 120 ? 11 : (labels[i].count > 3 ? 11 : 13), weight: i == index ? .heavy : .semibold))
@@ -507,9 +510,14 @@ struct TopDial: View {
                             .offset(x: size / 2 - (size < 100 ? 20 : 24))
                             .rotationEffect(.degrees(Double(i) * step))
                     }
+                    }
                 }
-                .rotationEffect(.degrees(-Double(index) * step))
-                .animation(.spring(duration: 0.28, bounce: 0.15), value: index)
+                // 톱니 링과 숫자가 한 몸으로 돈다: 돌리는 중엔 손가락 각도 그대로, 놓으면 칸에 맞춰 멈춘다
+                .rotationEffect(.degrees(dragging
+                    ? min(0, max(-Double(labels.count - 1) * step, -Double(start ?? index) * step + turned))
+                    : -Double(index) * step))
+                .animation(dragging ? nil : .spring(duration: 0.28, bounce: 0.15), value: dragging)
+                .animation(dragging ? nil : .spring(duration: 0.28, bounce: 0.15), value: index)
                 Circle().fill(LinearGradient(colors: [Color(white: 0.42), Color(white: 0.16)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: size * 0.2, height: size * 0.2)
             }
@@ -529,7 +537,7 @@ struct TopDial: View {
                 guard dx * dx + dy * dy > 64 else { return }
                 let angle = atan2(dy, dx) * 180 / .pi
                 if start == nil {
-                    start = index; turned = 0
+                    start = index; turned = 0; dragging = true
                     lastAngle = atan2(v.startLocation.y - c, v.startLocation.x - c) * 180 / .pi
                 }
                 var d = angle - (lastAngle ?? angle)
@@ -541,7 +549,7 @@ struct TopDial: View {
                     if snaps.contains(next) { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
                     else { UISelectionFeedbackGenerator().selectionChanged() }
                 }
-            }.onEnded { _ in start = nil; lastAngle = nil })
+            }.onEnded { _ in start = nil; lastAngle = nil; dragging = false })
             Text(big).font(.system(size: bigSize, weight: .semibold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(disabled || (index == 0 && accent.contains(0)) ? Color.meterSub : .white)
                 .lineLimit(1).minimumScaleFactor(0.6)

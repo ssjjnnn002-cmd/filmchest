@@ -49,6 +49,10 @@ struct CloudBackupView: View {
                     if let last = DriveSync.lastSync {
                         LabeledContent("마지막으로 맞춤", value: last.formatted(date: .abbreviated, time: .shortened))
                     }
+                    // 기기끼리 같은 파일을 쓰는지 비교하는 표시 (웹 클라우드 백업 화면과 같음)
+                    if let file = UserDefaults.standard.string(forKey: "filmscan.driveFileId") {
+                        LabeledContent("기록 파일", value: "…\(file.suffix(6)) · 폴더 …\((UserDefaults.standard.string(forKey: "filmscan.driveRoot") ?? "").suffix(6))")
+                    }
                     if let c = DrivePhotos.counts {
                         LabeledContent("드라이브의 스캔 사진", value: c.onDrive == c.total ? "\(c.total)장 모두" : "\(c.onDrive) / \(c.total)장")
                     }

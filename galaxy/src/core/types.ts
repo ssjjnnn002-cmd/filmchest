@@ -84,6 +84,11 @@ export interface Camera {
   lensesChosen?: boolean
   /** 이 카메라에 불러온 렌즈 id. 렌즈 목록의 등록은 그대로다. */
   lensIds?: string[]
+  /** 디지털 카메라: 필름을 넣지 않는다 (장비·지출·통계에만, 렌즈는 어댑터로 같이 쓴다) */
+  digital?: boolean
+  /** 판 날짜와 판 값. 있으면 '판 장비' (목록 맨 아래, 개수·필름 장착에서 빠진다) */
+  soldAt?: number
+  soldPrice?: string
 }
 
 export interface Lens {
@@ -104,6 +109,9 @@ export interface Lens {
   seller?: string
   tags?: string[]
   createdAt: number
+  /** 판 날짜와 판 값. 있으면 '판 장비' */
+  soldAt?: number
+  soldPrice?: string
 }
 
 export interface GearAccessory {

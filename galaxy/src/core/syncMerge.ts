@@ -7,6 +7,8 @@
 //   지운 뒤에 고친 줄이 아니면 다른 기기에서도 지운다 (지운 롤·장비가 다시 살아나지 않게)
 // - 휴지통(deletedAt)은 지움이 아니라 고침이라 줄과 함께 그대로 오간다
 
+import { stableId } from './stableId'
+
 export type Tombs = Record<string, Record<string, number>>
 type Row = Record<string, unknown> & { id?: unknown }
 
@@ -14,7 +16,8 @@ type Row = Record<string, unknown> & { id?: unknown }
 export const TOMB_DAYS = 90
 
 export const rowTime = (r: Row | undefined) => Number(r?.updatedAt) || 0
-const key = (id: unknown) => String(id).toLowerCase()
+// 지움 표시는 아이폰과 같은 아이디 모양으로 (UUID가 아니면 SHA-256으로 만든 UUID)
+const key = (id: unknown) => stableId(id)
 
 export function addTomb(t: Tombs, table: string, id: unknown, at = Date.now()): Tombs {
   const k = key(id)

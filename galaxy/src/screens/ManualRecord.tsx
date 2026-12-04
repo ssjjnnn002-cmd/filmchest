@@ -403,6 +403,8 @@ function TopDial({ title, labels, index, onChange, size, big, accent, bigSize, d
   const c = size / 2, R = c - (size < 100 ? 20 : 24)
   const step = labels.includes('·') ? 20 : Math.max((15.5 / R) * (180 / Math.PI), Math.min(30, 300 / Math.max(labels.length - 1, 1)))
   const rot = useTween(-index * step)
+  /** 돌리는 동안 톱니 링 각도 (손가락 그대로). 놓으면 null → 칸에 맞춰 멈춘다 */
+  const [ring, setRing] = useState<number | null>(null)
   const ref = useRef<View>(null)
   const st = useRef({ cx: 0, cy: 0, last: 0, turned: 0, start: 0, ready: false, moved: false })
   const live = useRef({ index, onChange, labels, step, disabled, onLocked, accent })
@@ -431,11 +433,13 @@ function TopDial({ title, labels, index, onChange, size, big, accent, bigSize, d
       if (d > 180) d -= 360; else if (d < -180) d += 360
       s.turned += d; s.last = angle
       if (Math.abs(s.turned) > 4) s.moved = true
+      setRing(Math.min(0, Math.max(-(L.labels.length - 1) * L.step, -s.start * L.step + s.turned)))
       // 시계 방향으로 끌면 다이얼도 시계 방향 (앞 칸이 표시로 온다)
       const next = Math.min(Math.max(s.start - Math.round(s.turned / L.step), 0), L.labels.length - 1)
       if (next !== L.index) { L.onChange(next); buzz(L.accent.has(next) ? 15 : 4) }
     },
-    onPanResponderRelease: () => { const L = live.current; if (L.disabled && !st.current.moved) L.onLocked?.() },
+    onPanResponderTerminate: () => setRing(null),
+    onPanResponderRelease: () => { setRing(null); const L = live.current; if (L.disabled && !st.current.moved) L.onLocked?.() },
   }), [])
   const knurl = useMemo(() => Array.from({ length: 120 }, (_, i) => {
     const a = (i / 120) * Math.PI * 2
@@ -451,9 +455,10 @@ function TopDial({ title, labels, index, onChange, size, big, accent, bigSize, d
             <LinearGradient id="hub" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#6b6b6b" /><Stop offset="1" stopColor="#292929" /></LinearGradient>
           </Defs>
           <Circle cx={c} cy={c} r={c} fill="url(#face)" />
+          {/* 톱니 링과 숫자가 한 몸으로 돈다: 돌리는 중엔 손가락 각도 그대로, 놓으면 칸에 맞춰 멈춘다 */}
+          <G rotation={ring ?? rot} origin={`${c}, ${c}`}>
           {knurl}
           <Circle cx={c} cy={c} r={c - 8} fill="none" stroke="#4d4d4d" strokeWidth={1} />
-          <G rotation={rot} origin={`${c}, ${c}`}>
             {labels.map((l, i) => (
               <G key={i} rotation={i * step} origin={`${c}, ${c}`}>
                 <SvgText x={c + R} y={c + (l === '·' ? 5 : 4)} textAnchor="middle"

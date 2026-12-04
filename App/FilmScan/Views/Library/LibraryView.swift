@@ -42,11 +42,22 @@ struct LibraryView: View {
     }
     @Query private var lensTagSource: [LensItem]
     @Query private var filterTagSource: [FilterItem]
+    @Query private var lotSource: [FilmLotItem]
+
+    /// 탭 이름 옆 개수: 카메라·렌즈·액세서리는 몇 개, 필름은 재고 몇 롤
+    private func tabCount(_ tab: GearTab) -> Int {
+        switch tab {
+        case .camera: cameras.filter { $0.deletedAt == nil && $0.soldAt == nil }.count
+        case .lens: lensTagSource.filter { $0.soldAt == nil }.count
+        case .filter: filterTagSource.count
+        case .film: lotSource.reduce(0) { $0 + max(0, $1.count) }
+        }
+    }
 
     private var visible: [CameraItem] {
         let q = search.trimmingCharacters(in: .whitespaces)
         return cameras.filter { c in
-            guard c.deletedAt == nil else { return false }
+            guard c.deletedAt == nil, c.soldAt == nil else { return false }
             if editing { return true }
             if let tagFilter, !c.tags.contains(tagFilter) { return false }
             return q.isEmpty || SearchAlias.matches(q, [c.displayName, c.nickname, c.mount, c.fixedLensName] + c.tags)
@@ -72,7 +83,16 @@ struct LibraryView: View {
         all.forEach { count[$0, default: 0] += 1 }
         return count.keys.sorted { (count[$0]!, $1) > (count[$1]!, $0) }
     }
-    private var emptyCameras: Int { visible.filter { $0.loadedRoll == nil }.count }
+    private var emptyCameras: Int { visible.filter { $0.loadedRoll == nil && !$0.digital }.count }
+    /// 판 카메라: 목록 맨 아래 따로 (순서 바꾸기·필름 장착에서 빠진다)
+    private var soldCameras: [CameraItem] {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return cameras.filter { c in
+            guard c.deletedAt == nil, c.soldAt != nil else { return false }
+            if let tagFilter, !c.tags.contains(tagFilter) { return false }
+            return q.isEmpty || SearchAlias.matches(q, [c.displayName, c.nickname, c.mount, c.fixedLensName] + c.tags)
+        }.sorted { ($0.soldAt ?? .distantPast) > ($1.soldAt ?? .distantPast) }
+    }
 
     private var orderedCameras: [CameraItem] {
         let map = Dictionary(uniqueKeysWithValues: visible.map { ($0.id, $0) })
@@ -86,7 +106,7 @@ struct LibraryView: View {
             if !editing { BackupNudgeCard() }
             if !editing {
                 Picker("장비", selection: $gear) {
-                    ForEach(GearTab.allCases) { Text($0.title).tag($0) }
+                    ForEach(GearTab.allCases) { Text("\($0.title) \(tabCount($0))").tag($0) }
                 }
                 .onChange(of: gear) { tagFilter = nil; search = "" }
                 .pickerStyle(.segmented)
@@ -227,6 +247,9 @@ struct LibraryView: View {
                 .onPreferenceChange(LibraryCardFrames.self) { cardFrames = $0 }
                 // 길게 누르기 감지는 스크롤 화면 하나에만 붙이고, 누른 위치로 카드를 찾는다
                 .background { HoldReorder(minimumDuration: editing ? 0.12 : 0.4, onPhase: handleGesture) }
+            }
+            if gear == .camera && !editing && !soldCameras.isEmpty {
+                soldSection
             }
         }
         .overlay { dragOverlay }
@@ -395,6 +418,39 @@ struct LibraryView: View {
 // MARK: - 카메라 카드
 
 /// 카드 한 장. 필름 유무와 상관없이 모든 카드의 높이와 구성이 같다.
+extension LibraryView {
+    /// 판 장비 · N: 흐리게, 눌러서 기록은 볼 수 있다
+    var soldSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("판 장비 · \(soldCameras.count)")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+            LazyVStack(spacing: 0) {
+                ForEach(soldCameras) { camera in
+                    CameraListRow(camera: camera, placeholder: false, tracksGesture: false, onLoadFilm: {}, onPhase: { _ in })
+                    if camera.id != soldCameras.last?.id { Divider().padding(.leading, 96) }
+                }
+            }
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 18))
+            .opacity(0.7)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .frame(maxWidth: 1100)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// 필름 칸 대신 보여 주는 글자: 판 장비 / 디지털
+func cameraStateText(_ camera: CameraItem) -> String? {
+    if let sold = camera.soldAt {
+        let c = Calendar.current.dateComponents([.year, .month], from: sold)
+        return String(format: "판매 %d.%02d", c.year ?? 0, c.month ?? 0)
+    }
+    if camera.digital && camera.loadedRoll == nil { return "디지털" }
+    return nil
+}
+
 private struct CameraCard: View {
     let camera: CameraItem
     var placeholder: Bool
@@ -473,7 +529,13 @@ private struct CameraCard: View {
     /// 장착된 필름 또는 장착 버튼 (같은 높이)
     @ViewBuilder
     private var filmRow: some View {
-        if let roll = camera.loadedRoll {
+        if let state = cameraStateText(camera) {
+            Text(state)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.secondary.opacity(0.1), in: Capsule())
+        } else if let roll = camera.loadedRoll {
             NavigationLink(value: roll) {
                 HStack(spacing: 8) {
                     FilmCanisterView(stock: roll.film, format: roll.format)
@@ -532,7 +594,9 @@ private struct CameraListRow: View {
                                     .accessibilityLabel("배터리 교체할 때가 됐어요")
                             }
                         }
-                        if let roll = camera.loadedRoll {
+                        if let state = cameraStateText(camera) {
+                            Text(state).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        } else if let roll = camera.loadedRoll {
                             Text(roll.filmName).font(.caption).foregroundStyle(Theme.safelight).lineLimit(1)
                         } else {
                             Text("비어 있음").font(.caption).foregroundStyle(.secondary)
@@ -546,7 +610,9 @@ private struct CameraListRow: View {
             .buttonStyle(.plain)
             .disabled(placeholder)
 
-            if let roll = camera.loadedRoll {
+            if cameraStateText(camera) != nil {
+                EmptyView()
+            } else if let roll = camera.loadedRoll {
                 // 장착된 필름 상자를 잘 보이게 크게 (웹·갤럭시와 같음)
                 FilmCanisterView(stock: roll.film, format: roll.format, fill: true)
                     .frame(width: 56, height: 35)

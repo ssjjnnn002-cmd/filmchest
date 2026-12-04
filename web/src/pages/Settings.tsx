@@ -10,7 +10,7 @@ import { MoveGuide } from '../ui/MoveNotice'
 import { Welcome } from '../ui/Welcome'
 import { disconnectDrive, driveAccount, driveAvailable, driveConnected, signOutKeep } from '../core/drive'
 import { CloudBackup, cloudStatus } from './CloudBackup'
-import { Stats } from './Stats'
+import { Stats, StatsPreview } from './Stats'
 import { restorePhotos } from '../core/restore'
 import { filmById } from '../core/films'
 import { formatDateTime } from '../core/types'
@@ -86,8 +86,10 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
       </div>
 
       <div className="section">
+        <h2>통계</h2>
         <div className="group">
-          <button className="row" onClick={() => setSpending(true)}><span className="grow">통계와 기록</span><Icon name="chev" size={18} /></button>
+          <StatsPreview />
+          <button className="row" onClick={() => setSpending(true)}><span className="grow">통계 더보기</span><Icon name="chev" size={18} /></button>
         </div>
       </div>
 

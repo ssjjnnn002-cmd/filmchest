@@ -8,6 +8,7 @@ import type { Roll } from '../core/types'
 import { uid, lensIdAt } from '../core/types'
 import { allFilms, filmDisplayName } from '../core/films'
 import { readFiles, reversedSet, type ScanResult } from '../core/zip'
+import { DarkroomSave } from '../ui/Darkroom'
 import { readScanner } from '../core/exif'
 import { buildTimeline, type FrameInfo } from '../core/timeline'
 import { exposureText, meterAlignLimit, meterAlignText, meterFrameTitle, meterShotsInScan, meterShotAt } from '../core/meter'
@@ -29,6 +30,8 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
   const [setIndex, setSetIndex] = useState(0)
   const [roll, setRoll] = useState<Roll>()
   const [progress, setProgress] = useState({ done: 0, total: 0 })
+  /** 암실 저장 효과: 컷 이미지 주소와 다 됐는지, 다 되면 넘어갈 곳 */
+  const [darkroom, setDarkroom] = useState<{ frames: string[]; finished: boolean; then?: () => void }>()
   const [error, setError] = useState<string>()
   const [thumbs, setThumbs] = useState<string[]>([])
   const [quick, setQuick] = useState(false)
@@ -74,6 +77,8 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
     const files = reversed ? reversedSet(set) : set
     setPhase('saving')
     setProgress({ done: 0, total: set.files.length })
+    const urls = files.files.map((f) => URL.createObjectURL(new Blob([f.data as BlobPart], { type: f.type || 'image/jpeg' })))
+    setDarkroom({ frames: urls, finished: false })
     try {
       const camera = roll.cameraId ? await db.cameras.get(roll.cameraId) : undefined
       const lensMap = new Map((await db.lenses.toArray()).map((l) => [l.id, l]))
@@ -81,10 +86,11 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
       const lensAt = (frame: number) => { const id = meterShotAt(roll.meterShots, frame, meterOffset)?.lensId ?? lensIdAt(roll, frame); return id ? lensMap.get(id) : undefined }
       const updated = await importScans(files, roll, camera, lensAt, setProgress, meterOffset)
       setRoll(updated)
-      nav.toast('롤 보관함에 기록했어요')
-      nav.showRoll(updated.id)
-      onClose()
+      // 불이 켜지면 롤 화면으로
+      setDarkroom((d) => d && { ...d, finished: true, then: () => { urls.forEach(URL.revokeObjectURL); nav.toast('롤 보관함에 기록했어요'); nav.showRoll(updated.id); onClose() } })
     } catch (e) {
+      urls.forEach(URL.revokeObjectURL)
+      setDarkroom(undefined)
       setError(`저장하지 못했어요. 브라우저 저장 공간이 부족할 수 있어요. (${(e as Error).message})`)
       setPhase('error')
     }
@@ -140,6 +146,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
         </div>
       )}
 
+      {darkroom && <DarkroomSave frames={darkroom.frames} done={progress.done} total={progress.total} finished={darkroom.finished} onLightsOn={() => darkroom.then?.()} />}
       {quick && <QuickRoll hints={hints} onClose={() => setQuick(false)} onCreate={(r) => { setQuick(false); setRoll(r); setPhase('confirm') }} />}
     </Sheet>
   )

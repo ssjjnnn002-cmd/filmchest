@@ -76,6 +76,33 @@ enum SellerDirectory {
     }
 }
 
+/// 판 장비: 날짜를 고르면 '판 장비'로 옮긴다 (지우기로 되돌린다)
+struct SoldFields: View {
+    @Binding var hasDate: Bool
+    @Binding var date: Date
+    @Binding var price: String
+
+    var body: some View {
+        Section {
+            OptionalDateRow(label: "판 날짜", isSet: $hasDate, date: $date)
+            if hasDate {
+                LabeledField("판 금액", text: $price)
+                    #if os(iOS)
+                    .keyboardType(.numberPad)
+                    #endif
+                    .onChange(of: price) { _, new in
+                        let next = PriceText.grouped(new)
+                        if next != new { price = next }
+                    }
+            }
+        } header: {
+            Text("판매")
+        } footer: {
+            Text("판 날짜를 넣으면 목록 맨 아래 '판 장비'로 옮겨요.")
+        }
+    }
+}
+
 struct PurchaseFields: View {
     @Binding var hasDate: Bool
     @Binding var date: Date
@@ -199,7 +226,9 @@ struct GearBrowser: View {
                 if allLenses.isEmpty { empty("렌즈가 없어요", "가진 렌즈를 등록해 보세요.") }
                 else if lenses.isEmpty { noMatch }
                 else {
-                    sections(tagSections(lenses, grouped: grouped, tags: \.tags)) { items in
+                    // 판 렌즈는 맨 아래 '판 장비'로
+                    let owned = lenses.filter { $0.soldAt == nil }, sold = lenses.filter { $0.soldAt != nil }
+                    sections(tagSections(owned, grouped: grouped, tags: \.tags) + (sold.isEmpty ? [] : [(title: Optional("판 장비"), items: sold)])) { items in
                         if layout == .grid {
                             grid(items) { lens in Button { lensEdit = lens } label: { LensGearCard(lens: lens) }.buttonStyle(.plain) }
                         } else {

@@ -27,7 +27,7 @@ struct LoadFilmView: View {
     @State private var startToday = true
     @State private var startDate = Date()
 
-    private var available: [CameraItem] { cameras.filter { $0.deletedAt == nil } }
+    private var available: [CameraItem] { cameras.filter { $0.deletedAt == nil && $0.soldAt == nil && !$0.digital } }
     private var camera: CameraItem? { available.first { $0.id == cameraID } }
 
     /// 최근에 쓴 카메라 순서 (쓴 적 없으면 장비 순서), 지금 필름이 들어 있는 카메라는 맨 오른쪽 (웹·갤럭시와 같음)

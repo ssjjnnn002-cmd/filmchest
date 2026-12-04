@@ -66,6 +66,23 @@ export function useUsedSellers() {
   ], [cameras, lenses, filters, lots])
 }
 
+/** 판 장비: 날짜를 고르면 '판 장비'로 옮긴다 (아이폰·웹 SoldFields와 같음) */
+export function SoldFields({ date, setDate, price, setPrice }: {
+  date?: number
+  setDate: (v?: number) => void
+  price: string
+  setPrice: (v: string) => void
+}) {
+  return (
+    <Section title="판매" foot="판 날짜를 넣으면 목록 맨 아래 '판 장비'로 옮겨요.">
+      <Group>
+        <OptionalDate label="판 날짜" value={date} onChange={setDate} />
+        {date !== undefined ? <Field label="판 금액" value={price} onChangeText={(v) => setPrice(groupPrice(v))} keyboardType="number-pad" /> : null}
+      </Group>
+    </Section>
+  )
+}
+
 export function PurchaseFields({ date, setDate, price, setPrice, seller, setSeller, used }: {
   date?: number
   setDate: (v?: number) => void
@@ -200,7 +217,11 @@ export function GearBoard({ kind, layout, tag, search = '', grouped = false, fil
     <View style={{ gap: 12 }}>
       {all && all.length === 0 && <Empty icon="camera" title={empty[0]}><EmptyText>{empty[1]}</EmptyText></Empty>}
       {all && all.length > 0 && shown.length === 0 && <Empty icon="search" title="맞는 장비가 없어요" />}
-      {kind === 'lens' && lenses.length > 0 && sections(lenses, lensCell)}
+      {/* 판 렌즈는 맨 아래 '판 장비'로 (아이폰·웹과 같음) */}
+      {kind === 'lens' && lenses.length > 0 && sections(lenses, lensCell, [
+        ...tagSections(lenses.filter((l) => !l.soldAt), grouped),
+        ...(lenses.some((l) => l.soldAt) ? [{ title: '판 장비', items: lenses.filter((l) => !!l.soldAt) }] : []),
+      ].filter((sec) => sec.items.length > 0))}
       {kind === 'filter' && filters.length > 0 && sections(filters, filterCell, grouped ? undefined
         : [...new Set(filters.map(kindOf))].sort((a, b) => kindOrder(a) - kindOrder(b)).map((k) => ({ title: k, items: filters.filter((f) => kindOf(f) === k) })))}
       {/* 필름 재고: 브랜드·ISO·흑백/컬러·35mm/120으로 묶어 볼 수 있다 (묶음 안은 이름순, 웹과 같음) */}
@@ -284,6 +305,8 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
   const [uri, setUri] = useState<string>()
   const [cleared, setCleared] = useState(false)
   const [date, setDate] = useState(lens?.purchasedAt)
+  const [soldAt, setSoldAt] = useState(lens?.soldAt)
+  const [soldPrice, setSoldPrice] = useState(groupPrice(lens?.soldPrice ?? ''))
   const [price, setPrice] = useState(groupPrice(lens?.price ?? ''))
   const [seller, setSeller] = useState(lens?.seller ?? '')
   const [tags, setTags] = useState<string[]>(lens?.tags ?? [])
@@ -308,6 +331,7 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
       hasPhoto: cleared ? false : !!(uri || lens?.hasPhoto),
       purchasedAt: date, price: groupPrice(price) || undefined, seller: seller.trim() || undefined, tags,
       createdAt: lens?.createdAt ?? Date.now(),
+      soldAt, soldPrice: soldAt !== undefined ? groupPrice(soldPrice) || undefined : undefined,
     }
     await storePhoto(data.id, uri, cleared)
     await db.lenses.put(data)
@@ -338,6 +362,7 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
         </Group>
       </Section>
       <PurchaseFields date={date} setDate={setDate} price={price} setPrice={setPrice} seller={seller} setSeller={setSeller} used={used} />
+      <SoldFields date={soldAt} setDate={setSoldAt} price={soldPrice} setPrice={setSoldPrice} />
       {lens && <Group><Row onPress={() => setConfirm(true)}><Text style={{ color: '#ff453a' }}>렌즈 삭제</Text></Row></Group>}
       {confirm && lens && <Confirm message="이 렌즈를 삭제할까요? 이 렌즈로 찍은 롤 기록은 남아요." onCancel={() => setConfirm(false)}
         onConfirm={async () => { await db.lenses.delete(lens.id); onClose() }} />}

@@ -13,7 +13,7 @@ import { currentPlace, locationAvailable, weatherAt } from '../platform'
 import { FilmPicker } from '../ui/FilmPicker'
 
 export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: string; onClose: (loaded?: Roll) => void }) {
-  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((c) => !c.deletedAt).toArray(), [])
+  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((c) => !c.deletedAt && !c.soldAt && !c.digital).toArray(), [])
   const rollsLoaded = useLiveQuery(() => db.rolls.orderBy('loadedAt').reverse().toArray(), [])
   const rolls = rollsLoaded ?? []
   const allLenses = useLiveQuery(() => db.lenses.toArray(), []) ?? []

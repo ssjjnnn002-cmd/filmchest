@@ -1,3 +1,4 @@
+import { stableId } from './stableId'
 import { db, restoreRoll } from '../db'
 import { guessRollFromMeta, readFilmchestMark, readPhotoInfo, rollPatchFromPhotos } from './exif'
 import { allFilms, filmDisplayName } from './films'
@@ -22,7 +23,7 @@ export async function restorePhotos(files: File[]) {
     if (!mark) {
       const g = guessRollFromMeta(data)
       if (!g) continue
-      rollId = `meta-${hash(g.key)}`
+      rollId = stableId(`meta-${hash(g.key)}`)
       if (!guessed.has(rollId)) {
         const film = g.film ? allFilms().find((f) => filmDisplayName(f) === g.film) : undefined
         guessed.set(rollId, {

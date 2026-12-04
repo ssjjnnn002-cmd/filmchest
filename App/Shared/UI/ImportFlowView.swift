@@ -18,6 +18,9 @@ struct ImportFlowView: View {
     @State private var thumbs: [CGImage] = []
     @State private var progress = (done: 0, total: 0)
     @State private var saving = false
+    /// 암실 화면 (저장하는 동안 인화지에 사진이 떠오른다)
+    @State private var darkroom: DarkroomProgress?
+    @State private var darkroomFrames: [URL] = []
     @State private var savedCount: Int?
     @State private var errorMessage: String?
     @State private var showQuickRoll = false
@@ -80,7 +83,16 @@ struct ImportFlowView: View {
                 }
             }
         }
-        .interactiveDismissDisabled(saving)
+        .interactiveDismissDisabled(saving || darkroom != nil)
+        .overlay {
+            if let darkroom {
+                DarkroomSaveView(frames: darkroomFrames, progress: darkroom) {
+                    if let roll, savedCount != nil { onFinish(roll) }
+                    withAnimation(.easeOut(duration: 0.3)) { self.darkroom = nil }
+                }
+                .transition(.opacity)
+            }
+        }
         .task { await analyze() }
         .sheet(isPresented: $showQuickRoll) {
             QuickRollForm(hints: NameHints.guess([zipURL.lastPathComponent])) { newRoll in roll = newRoll; meterOffset = 0 }
@@ -343,17 +355,24 @@ struct ImportFlowView: View {
         saving = true
         let set = sets[setIndex]
         progress = (0, set.frames.count)
+        let room = DarkroomProgress()
+        room.total = set.frames.count
+        darkroomFrames = (reversed ? set.reversedOrder() : set).frames.map(\.fileURL)
+        withAnimation(.easeIn(duration: 0.35)) { darkroom = room }
         do {
             let outcome = try await RollImporter.save(preview: preview, using: set, snapshot: snapshot, reversed: reversed, meterOffset: meterOffset) { done, total in
-                Task { @MainActor in progress = (done, total) }
+                Task { @MainActor in progress = (done, total); room.done = done; room.total = total }
             }
             roll.apply(outcome)
             try context.save()
             Store.markExternalChange()
             savedCount = outcome.frames.count
-            onFinish(roll)
+            // 암실 불이 켜진 뒤에 닫는다 (DarkroomSaveView.onLightsOn)
+            room.done = room.total
+            room.finished = true
         } catch {
             errorMessage = error.localizedDescription
+            darkroom = nil
         }
         saving = false
     }

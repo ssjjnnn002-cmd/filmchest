@@ -20,8 +20,22 @@ enum BackgroundUpload {
         UIApplication.shared.endBackgroundTask(task)
         task = .invalid
     }
+
+    /// 기록 올리기: 앱이 뒤로 가도 끝날 때까지 잠깐(약 30초) 더 깨어 있게 한다. 받은 번호로 끝낸다
+    static func beginSync() -> UIBackgroundTaskIdentifier {
+        var id = UIBackgroundTaskIdentifier.invalid
+        id = UIApplication.shared.beginBackgroundTask(withName: "기록 올리기") { MainActor.assumeIsolated { endSync(id) } }
+        return id
+    }
+
+    static func endSync(_ id: UIBackgroundTaskIdentifier) {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+    }
     #else
     static func begin() {}
     static func end() {}
+    static func beginSync() -> Int { 0 }
+    static func endSync(_ id: Int) {}
     #endif
 }

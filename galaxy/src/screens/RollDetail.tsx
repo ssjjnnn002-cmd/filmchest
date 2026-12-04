@@ -5,7 +5,7 @@ import { Text } from '../text'
 import { TextInput } from '../textInput'
 import Svg, { Path } from 'react-native-svg'
 import { db, deleteRoll } from '../data'
-import { useLiveQuery } from '../store'
+import { getPref, setPref, useLiveQuery } from '../store'
 import { useNav } from '../App'
 import { expiredSince, expiryLine, formatInfo, weatherText, type Camera, type FilmFormat, type LocationSegment, type MeterShot, type Roll, type ShootingDay } from '../core/types'
 import { exposureText, meterFrameTitle, meterProgress, meterShotsByOrder, shotRowMeta } from '../core/meter'
@@ -29,7 +29,7 @@ import { PressMenu } from '../PressMenu'
 import { SwipeRow } from '../SwipeRow'
 import { TagField } from '../gearExtras'
 import { FramePrint } from './FramePrint'
-import { ContactSheetView, FilmStrip, FrameViewer } from './RollViewers'
+import { ContactSheetView, FilmStrip, FrameViewer, InlineContactSheet, SheetViewBar } from './RollViewers'
 import { ScanButton } from './Pending'
 import { driveConnected, syncPhotosToDrive } from '../drive'
 import { refreshRollPhotoMeta, reverseRollFrames, rollImageFiles } from '../scan'
@@ -52,6 +52,10 @@ export function RollDetail({ id }: { id: string }) {
   const [titleEdit, setTitleEdit] = useState<string>()
   const [viewing, setViewing] = useState<number | null>(null)
   const [sheet, setSheet] = useState(false)
+  // 사진 보기 방식: 필름 스트립(기본) / 밀착 인화지 (아이폰 rollViewSheet)
+  const [sheetMode, setSheetMode] = useState(getPref<string>('rollViewSheet', '0') === '1')
+  const setSheetModePref = (v: boolean) => { setSheetMode(v); setPref('rollViewSheet', v ? '1' : '0') }
+  const [sheetLoupe, setSheetLoupe] = useState(false)
   const [framePrint, setFramePrint] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [labEdit, setLabEdit] = useState(false)
@@ -145,9 +149,10 @@ export function RollDetail({ id }: { id: string }) {
 
       {roll.status === 'imported' && frames.length > 0 ? (
         <Section foot="갤러리에 저장을 누르면 사진 앱에 바로 들어가요.">
-          <FilmStrip roll={roll} frames={frames} onSelect={setViewing} />
+          <SheetViewBar sheetMode={sheetMode} onMode={setSheetModePref} loupe={sheetLoupe} onLoupe={setSheetLoupe} />
+          {sheetMode ? <InlineContactSheet roll={roll} frames={frames} loupe={sheetLoupe} /> : <FilmStrip roll={roll} frames={frames} onSelect={setViewing} />}
           <View style={{ gap: 10 }}>
-            <Btn label="밀착 인화지로 보기" icon="sheet" kind="soft" onPress={() => setSheet(true)} />
+            <Btn label="밀착 인화지 내보내기" icon="download" kind="soft" onPress={() => setSheet(true)} />
             {features.framePrint ? <Btn label="프레임 만들기" icon="photos" kind="soft" onPress={() => setFramePrint(true)} /> : null}
             <RollGalleryButton rollId={roll.id} title={rollTitle(roll, camera)} onToast={nav.toast} block />
           </View>

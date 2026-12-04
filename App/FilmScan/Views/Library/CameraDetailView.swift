@@ -292,6 +292,9 @@ struct LensEditView: View {
     @State private var price = ""
     @State private var seller = ""
     @State private var tags: [String] = []
+    @State private var hasSoldDate = false
+    @State private var soldDate = Date()
+    @State private var soldPrice = ""
 
     private var currentMount: String { mountEditable ? mountText : mount }
 
@@ -324,6 +327,7 @@ struct LensEditView: View {
                     specField("최소개방", text: $apertureClose, unit: "f/", leading: true, numeric: false)
                 }
                 PurchaseFields(hasDate: $hasPurchaseDate, date: $purchaseDate, price: $price, seller: $seller)
+                SoldFields(hasDate: $hasSoldDate, date: $soldDate, price: $soldPrice)
                 if lens != nil {
                     Section {
                         Button("렌즈 삭제", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -377,6 +381,9 @@ struct LensEditView: View {
         price = lens?.price ?? ""
         seller = lens?.seller ?? ""
         tags = lens?.tags ?? []
+        hasSoldDate = lens?.soldAt != nil
+        soldDate = lens?.soldAt ?? Date()
+        soldPrice = lens?.soldPrice ?? ""
     }
 
     private func applyOptics(_ name: String) {
@@ -436,6 +443,8 @@ struct LensEditView: View {
         target.price = PriceText.grouped(price).nilIfBlank
         target.seller = seller.nilIfBlank
         target.tags = tags
+        target.soldAt = hasSoldDate ? soldDate : nil
+        target.soldPrice = hasSoldDate ? PriceText.grouped(soldPrice).nilIfBlank : nil
         if let place = seller.nilIfBlank { SellerDirectory.remember(place) }
         dismiss()
     }

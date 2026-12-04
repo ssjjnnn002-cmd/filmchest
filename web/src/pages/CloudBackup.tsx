@@ -3,6 +3,7 @@ import { Icon, Sheet } from '../ui/common'
 import { backupFileName } from '../core/backup'
 import { driveFolderUrl, backupToDrive, pullFromDrive, restorePhotosFromDrive, disconnectDrive, driveAvailable, driveConnected, driveLastBackup, driveToken, hasDriveToken } from '../core/drive'
 import { formatDateTime } from '../core/types'
+import { getPref } from '../platform'
 import {
   allowFolder, backupToFolder, restoreFromFolder, disconnectFolder, folderAvailable, folderCloud, folderLast, folderName, folderPermission, pickFolder, verifyFolder,
 } from '../core/folderBackup'
@@ -48,6 +49,8 @@ export function CloudBackup({ onClose }: { onClose: () => void }) {
               <b>{cloudStatus()}</b>
               {folder && <span className="sub">폴더: {folder}{perm === 'granted' ? '' : ' · 권한 필요'}</span>}
               {last > 0 && <span className="sub">마지막 백업 {formatDateTime(last)}</span>}
+              {/* 기기끼리 같은 파일을 쓰는지 비교하는 표시 (아이폰 클라우드 백업 화면과 같음) */}
+              {drive && getPref('driveFileId', '') && <span className="sub">기록 파일 …{getPref('driveFileId', '').slice(-6)} · 폴더 …{getPref('driveRoot', '').slice(-6)}</span>}
             </span>
           </div>
           {msg && <div className="row static" style={{ color: msg.ok ? '#30a46c' : 'var(--danger)' }}>{msg.ok ? '✓' : '✕'} {msg.text}</div>}

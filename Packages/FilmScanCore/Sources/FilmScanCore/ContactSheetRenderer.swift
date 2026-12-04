@@ -9,10 +9,14 @@ public enum ContactSheetRenderer {
         public var rotatePortraitFrames: Bool = true
         public var header: String? = nil   // 촬영 정보 한 줄
         public var title: String? = nil    // 밀착 인화지 제목 (크게)
+        /// 검은 바탕 (기본은 흰 인화지)
+        public var dark: Bool = false
+        /// 종이 여백 (폭 대비). 화면에 꽉 차게 볼 때는 작게
+        public var marginRatio: CGFloat = 0.045
 
-        public init(pixelWidth: Int = 4200, rotatePortraitFrames: Bool = true, header: String? = nil, title: String? = nil) {
+        public init(pixelWidth: Int = 4200, rotatePortraitFrames: Bool = true, header: String? = nil, title: String? = nil, dark: Bool = false, marginRatio: CGFloat = 0.045) {
             self.pixelWidth = pixelWidth; self.rotatePortraitFrames = rotatePortraitFrames; self.header = header
-            self.title = title
+            self.title = title; self.dark = dark; self.marginRatio = marginRatio
         }
     }
 
@@ -30,7 +34,7 @@ public enum ContactSheetRenderer {
 
         // 치수 (필름 규격 비율 기준)
         let W = CGFloat(options.pixelWidth)
-        let margin = W * 0.045
+        let margin = W * options.marginRatio
         let stripGap = W * 0.018
         let usable = W - margin * 2
         let frameGapRatio: CGFloat = format.is120 ? 0.09 : 0.055     // 프레임 간격 / 프레임 폭
@@ -50,19 +54,19 @@ public enum ContactSheetRenderer {
         ctx.scaleBy(x: 1, y: -1)
 
         // 인화지
-        ctx.setFillColor(.hex("#F2F0EA"))
+        ctx.setFillColor(.hex(options.dark ? "#0D0D0D" : "#FFFFFF"))
         ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
 
         if let title = options.title {
             drawFlipped(ctx) { y in
                 Canvas.text(ctx, title, at: CGPoint(x: margin, y: y(margin + titleH * 0.55)),
-                            font: "HelveticaNeue-Bold", size: W * 0.022, color: .hex("#26221E"))
+                            font: "HelveticaNeue-Bold", size: W * 0.022, color: .hex(options.dark ? "#F2F0EA" : "#26221E"))
             }
         }
         if let header = options.header {
             drawFlipped(ctx) { y in
                 Canvas.text(ctx, header, at: CGPoint(x: margin, y: y(margin + titleH + (headerH - titleH) * 0.45)),
-                            font: "HelveticaNeue-Medium", size: W * 0.012, color: .hex("#3A3631"))
+                            font: "HelveticaNeue-Medium", size: W * 0.012, color: .hex(options.dark ? "#A8A196" : "#3A3631"))
             }
         }
 
@@ -75,7 +79,8 @@ public enum ContactSheetRenderer {
             let y0 = margin + headerH + CGFloat(s) * (stripH + stripGap)
             // 마지막 스트립은 찍은 컷까지만 잘라서 놓는다
             let framesInStrip = max(1, min(perStrip, frameCount - s * perStrip))
-            let stripRect = CGRect(x: margin - frameGap / 2, y: y0,
+            // 스트립은 여백 안쪽 끝에서 끝까지 (왼쪽·오른쪽·위·아래 여백이 같게)
+            let stripRect = CGRect(x: margin, y: y0,
                                    width: CGFloat(framesInStrip) * (frameW + frameGap), height: stripH)
             ctx.setFillColor(filmBase)
             ctx.fill(stripRect)
@@ -86,7 +91,7 @@ public enum ContactSheetRenderer {
 
             for i in 0..<framesInStrip {
                 let n = s * perStrip + i
-                let x = margin + CGFloat(i) * (frameW + frameGap)
+                let x = margin + frameGap / 2 + CGFloat(i) * (frameW + frameGap)
                 let cell = CGRect(x: x, y: y0 + rebate, width: frameW, height: frameH)
 
                 if n < frameCount, let image = image(n, pixelLimit) {

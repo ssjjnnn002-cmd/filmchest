@@ -34,7 +34,10 @@ interface Drag {
 
 export function Library() {
   const nav = useNav()
-  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((c) => !c.deletedAt).toArray(), [])
+  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((c) => !c.deletedAt && !c.soldAt).toArray(), [])
+  // 판 카메라: 목록 맨 아래 따로 (순서 바꾸기·필름 장착에서 빠진다, 아이폰과 같음)
+  const soldCameras = useLiveQuery(async () => (await db.cameras.filter((c) => !c.deletedAt && !!c.soldAt).toArray())
+    .sort((a, b) => (b.soldAt ?? 0) - (a.soldAt ?? 0)), []) ?? []
   const rolls = useLiveQuery(async () => (await db.rolls.where('status').equals('loaded').toArray()).filter(kept), []) ?? []
   const [adding, setAdding] = useState(false)
   const [gear, setGear] = useState<GearKind | 'camera'>('camera')
@@ -52,6 +55,12 @@ export function Library() {
   useEffect(() => { void migrateAccessories() }, [])
   const lensTags = useLiveQuery(async () => (await db.lenses.toArray()).flatMap((x) => x.tags ?? []), []) ?? []
   const filterTags = useLiveQuery(async () => (await db.filters.toArray()).flatMap((x) => x.tags ?? []), []) ?? []
+  // 탭 이름 옆 개수: 카메라·렌즈·액세서리는 몇 개, 필름은 재고 몇 롤 (아이폰과 같음)
+  const tabCounts = useLiveQuery(async () => ({
+    lens: await db.lenses.filter((l) => !l.soldAt).count(), filter: await db.filters.count(),
+    film: (await db.filmLots.toArray()).reduce((n, l) => n + Math.max(0, l.count ?? 0), 0),
+  }), []) ?? { lens: 0, filter: 0, film: 0 }
+  const tabCount = (id: 'camera' | 'lens' | 'filter' | 'film') => id === 'camera' ? (cameras ?? []).length : tabCounts[id]
   const [settings, setSettings] = useState<boolean | 'backup'>(false)
   const [layout, setLayout] = useState<string>(getPref('libraryLayout', 'grid'))
   // 순서 편집 중: 카드가 흔들리고, 눌러도 들어가지 않는다. 화면 배치는 그대로 둔다(끄는 카드가 어긋나지 않게).
@@ -78,7 +87,7 @@ export function Library() {
   }, [signature])
 
   const loadedFor = (c: Camera) => rolls.find((r) => r.cameraId === c.id)
-  const empty = (cameras ?? []).filter((c) => !loadedFor(c)).length
+  const empty = (cameras ?? []).filter((c) => !loadedFor(c) && !c.digital).length
   const byId = new Map((cameras ?? []).map((c) => [c.id, c]))
   const shown = (order.length ? order : (cameras ?? []).map((c) => c.id))
     .map((id) => byId.get(id))
@@ -255,7 +264,7 @@ export function Library() {
       {!editing && (
         <div className="segmented slide" role="tablist" aria-label="장비" style={{ margin: '4px 0 8px', '--i': ['camera', 'lens', 'filter', 'film'].indexOf(gear), '--n': 4 } as React.CSSProperties}>
           {([['camera', '카메라'], ['lens', '렌즈'], ['filter', '액세서리'], ['film', '필름']] as const).map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={gear === id} className={gear === id ? 'on' : ''} onClick={() => { setGear(id); setTag(undefined); setSearch('') }}>{label}</button>
+            <button key={id} type="button" role="tab" aria-selected={gear === id} className={gear === id ? 'on' : ''} onClick={() => { setGear(id); setTag(undefined); setSearch('') }}>{label} {tabCount(id)}</button>
           ))}
         </div>
       )}
@@ -284,7 +293,7 @@ export function Library() {
 
       {gear !== 'camera' && !editing && <GearBoard kind={gear} layout={layout} tag={tag} search={search} grouped={grouped} filmGroup={filmGroup} filmSort={filmSort} filmSortDesc={filmSortDesc} />}
 
-      {gear === 'camera' && cameras && cameras.length === 0 && (
+      {gear === 'camera' && cameras && cameras.length === 0 && soldCameras.length === 0 && (
         <div className="empty">
           <Icon name="camera" size={40} />
           <b>카메라가 없어요</b>
@@ -325,6 +334,12 @@ export function Library() {
                 {shown.map(item)}
               </div>
             )}
+        </div>
+      )}
+      {gear === 'camera' && !editing && soldCameras.length > 0 && (
+        <div className="sold-gear">
+          <h3 className="group-title">판 장비 · {soldCameras.length}</h3>
+          <div className="group">{soldCameras.map((c) => <CameraRow key={c.id} camera={c} />)}</div>
         </div>
       )}
 
@@ -395,6 +410,13 @@ function ReorderItem({ id, editing, placeholder, onLongPress, onStart, children 
   )
 }
 
+/** 필름 칸 대신 보여 주는 글자: 판 장비 / 디지털 (아이폰 cameraStateText와 같음) */
+function cameraState(camera: Camera, roll?: Roll): string | undefined {
+  if (camera.soldAt) { const d = new Date(camera.soldAt); return `판매 ${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}` }
+  if (camera.digital && !roll) return '디지털'
+  return undefined
+}
+
 function CameraCard({ camera, roll }: { camera: Camera; roll?: Roll }) {
   const nav = useNav()
   const open = () => nav.push({ type: 'camera', id: camera.id })
@@ -410,7 +432,7 @@ function CameraCard({ camera, roll }: { camera: Camera; roll?: Roll }) {
         <TagLine tags={camera.tags} />
       </div>
       <hr />
-      {roll ? (
+      {cameraState(camera) ? <div className="state-line">{cameraState(camera)}</div> : roll ? (
         <button className="film-line" onClick={() => nav.push({ type: 'roll', id: roll.id })}>
           <Canister film={filmById(roll.filmId)} size={30} />
           <span className="truncate">{rollFilmName(roll)}</span>
@@ -433,12 +455,12 @@ function CameraRow({ camera, roll }: { camera: Camera; roll?: Roll }) {
           {camera.brand && <small className="lot-brand">{camera.brand}</small>}
           <b className="truncate" style={{ display: 'block', fontWeight: 600 }}>{camera.model || camera.brand}</b>
           <span className="sub truncate" style={roll ? { color: 'var(--safelight)' } : undefined}>
-            {roll ? rollFilmName(roll) : '비어 있음'}{batteryDue(camera) && <span className="battery-due"> · 배터리 교체</span>}
+            {cameraState(camera) ?? (roll ? rollFilmName(roll) : '비어 있음')}{batteryDue(camera) && <span className="battery-due"> · 배터리 교체</span>}
           </span>
           <TagLine tags={camera.tags} />
         </div>
       </button>
-      {roll
+      {cameraState(camera) ? null : roll
         ? <Canister film={filmById(roll.filmId)} thumb={[56, 35]} />
         : <button className="btn soft small" onClick={() => nav.loadFilm(camera.id)}>필름 장착</button>}
     </div>

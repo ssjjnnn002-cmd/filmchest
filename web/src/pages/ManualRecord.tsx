@@ -410,6 +410,8 @@ function TopDial({ title, labels, index, onChange, size, big, accent, bigSize, d
   // 원을 그리며 돌린다: 손가락을 다이얼 가운데 기준 각도로 따라가서, 반 바퀴를 넘어가도 같은 방향으로 이어진다
   const drag = useRef<{ cx: number; cy: number; last: number; turned: number; start: number } | null>(null)
   const moved = useRef(false)
+  /** 돌리는 동안 톱니 링 각도 (손가락 그대로). 놓으면 null → 칸에 맞춰 멈춘다 */
+  const [ring, setRing] = useState<number | null>(null)
   const c = size / 2, R = c - (size < 100 ? 20 : 24)
   const step = labels.includes('·') ? 20 : Math.max((15.5 / R) * (180 / Math.PI), Math.min(30, 300 / Math.max(labels.length - 1, 1)))
   const knurl = useMemo(() => Array.from({ length: 120 }, (_, i) => {
@@ -439,21 +441,25 @@ function TopDial({ title, labels, index, onChange, size, big, accent, bigSize, d
           const n = -Math.round(d.turned / step)
           const next = Math.min(Math.max(d.start + n, 0), labels.length - 1)
           if (n) moved.current = true
+          setRing(Math.min(0, Math.max(-(labels.length - 1) * step, -d.start * step + d.turned)))
           if (next !== index) { onChange(next); buzz(accent.has(next) ? 15 : 4) }
         }}
-        onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
+        onPointerUp={() => { drag.current = null; setRing(null) }} onPointerCancel={() => { drag.current = null; setRing(null) }}>
         <svg viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
           <defs><radialGradient id={`mrFace${size}`}><stop offset="0" stopColor="#3d3d3d" /><stop offset="1" stopColor="#1a1a1a" /></radialGradient>
             <linearGradient id="mrHub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#6b6b6b" /><stop offset="1" stopColor="#292929" /></linearGradient></defs>
           <circle cx={c} cy={c} r={c} fill={`url(#mrFace${size})`} />
+          {/* 톱니 링과 숫자가 한 몸으로 돈다: 돌리는 중엔 손가락 각도 그대로, 놓으면 칸에 맞춰 멈춘다 */}
+          <g style={{ transform: `rotate(${ring ?? -index * step}deg)`, transformOrigin: `${c}px ${c}px`, transition: ring === null ? 'transform .28s cubic-bezier(.3,1.3,.5,1)' : 'none' }}>
           {knurl}
           <circle cx={c} cy={c} r={c - 8} fill="none" stroke="#4d4d4d" strokeWidth="1" />
-          <g style={{ transform: `rotate(${-index * step}deg)`, transformOrigin: `${c}px ${c}px`, transition: 'transform .28s cubic-bezier(.3,1.3,.5,1)' }}>
+          <g>
             {labels.map((l, i) => (
               <text key={i} x={c + R} y={c} textAnchor="middle" dominantBaseline="central" transform={`rotate(${i * step} ${c} ${c})`}
                 fontSize={l === '·' ? 16 : size < 120 ? 11 : l.length > 3 ? 11 : 13} fontWeight={i === index ? 800 : 600}
                 fill={accent.has(i) ? '#ff6b1f' : '#fff'} opacity={i === index ? 1 : 0.62} style={{ fontVariantNumeric: 'tabular-nums' }}>{l}</text>
             ))}
+          </g>
           </g>
           <circle cx={c} cy={c} r={size * 0.1} fill="url(#mrHub)" />
         </svg>

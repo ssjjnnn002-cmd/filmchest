@@ -17,7 +17,8 @@ import { PressMenu } from '../ui/PressMenu'
 import { SwipeRow } from '../ui/SwipeRow'
 import { TagField } from '../ui/gearExtras'
 import { FramePrint } from './FramePrint'
-import { ContactSheetView, FilmStrip, FrameViewer } from './RollViewers'
+import { ContactSheetView, FilmStrip, FrameViewer, InlineContactSheet, SheetViewBar } from './RollViewers'
+import { getPref, setPref } from '../platform'
 import { ScanButton } from './Pending'
 import { driveConnected, hasDriveToken, syncPhotosToDrive } from '../core/drive'
 import { refreshRollPhotoMeta, reverseRollFrames } from '../core/importer'
@@ -40,6 +41,10 @@ export function RollDetail({ id }: { id: string }) {
   const [titleEdit, setTitleEdit] = useState<string>()
   const [viewing, setViewing] = useState<number | null>(null)
   const [sheet, setSheet] = useState(false)
+  // 사진 보기 방식: 필름 스트립(기본) / 밀착 인화지 (아이폰 rollViewSheet)
+  const [sheetMode, setSheetMode] = useState(getPref<string>('rollViewSheet', '0') === '1')
+  const setSheetModePref = (v: boolean) => { setSheetMode(v); setPref('rollViewSheet', v ? '1' : '0') }
+  const [sheetLoupe, setSheetLoupe] = useState(false)
   const [framePrint, setFramePrint] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -134,9 +139,11 @@ export function RollDetail({ id }: { id: string }) {
 
       {roll.status === 'imported' && frames.length > 0 && (
         <div className="section">
-          <div className="bleed"><FilmStrip roll={roll} frames={frames} onSelect={setViewing} /></div>
+          <SheetViewBar sheetMode={sheetMode} onMode={setSheetModePref} loupe={sheetLoupe} onLoupe={setSheetLoupe} />
+          {sheetMode ? <InlineContactSheet roll={roll} frames={frames} loupe={sheetLoupe} />
+            : <div className="bleed"><FilmStrip roll={roll} frames={frames} onSelect={setViewing} /></div>}
           <div style={{ display: 'grid', gap: 10 }}>
-            <button className="btn soft" onClick={() => setSheet(true)}><Icon name="sheet" size={18} /> 밀착 인화지로 보기</button>
+            <button className="btn soft" onClick={() => setSheet(true)}><Icon name="download" size={18} /> 밀착 인화지 내보내기</button>
             {features.framePrint && <button className="btn soft" onClick={() => setFramePrint(true)}><Icon name="photos" size={18} /> 프레임 만들기</button>}
             <RollGalleryButton rollId={roll.id} title={rollTitle(roll, camera)} onToast={nav.toast} className="btn primary block" />
           </div>

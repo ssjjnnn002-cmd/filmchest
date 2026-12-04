@@ -14,12 +14,28 @@ async function call<T>(token: string, url: string, init: RequestInit = {}): Prom
 
 const q = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 
-/** 이름으로 찾기 (폴더 안) */
+/** 이름으로 찾기 (폴더 안). 같은 이름이 여럿이면 늘 가장 먼저 만든 것 (아이폰·웹·갤럭시가 같은 것을 고르게) */
 export async function findByName(token: string, name: string, parent?: string, folder = false) {
   const parts = [`name = '${q(name)}'`, 'trashed = false', folder ? `mimeType = '${FOLDER}'` : `mimeType != '${FOLDER}'`]
   if (parent) parts.push(`'${parent}' in parents`)
-  const r = await call<{ files: { id: string }[] }>(token, `${API}?q=${encodeURIComponent(parts.join(' and '))}&fields=files(id)&pageSize=1`)
+  const r = await call<{ files: { id: string }[] }>(token, `${API}?q=${encodeURIComponent(parts.join(' and '))}&fields=files(id)&orderBy=createdTime&pageSize=1`)
   return r.files[0]?.id
+}
+
+/** 기억해 둔 파일이 아직 그 폴더에 살아 있는지 (휴지통이나 다른 폴더면 false). 인터넷 오류면 true로 둔다 */
+export async function aliveIn(token: string, id: string, parent: string) {
+  try {
+    const f = await call<{ trashed?: boolean; parents?: string[] }>(token, `${API}/${id}?fields=trashed,parents`)
+    return !f.trashed && (!f.parents || f.parents.includes(parent))
+  } catch (e) {
+    const status = (e as { status?: number }).status
+    return status !== 404 && status !== 403
+  }
+}
+
+/** '필름함' 폴더: 내 드라이브 맨 위의 것 (세 기기가 같은 폴더를 쓰게. 다른 곳의 같은 이름 폴더는 쓰지 않는다) */
+export async function rootFolderId(token: string) {
+  return (await findByName(token, ROOT_NAME, 'root', true)) ?? (await findByName(token, ROOT_NAME, undefined, true)) ?? (await ensureFolder(token, ROOT_NAME, 'root'))
 }
 
 /** 있으면 쓰고 없으면 만든 폴더 id */

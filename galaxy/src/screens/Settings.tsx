@@ -12,7 +12,7 @@ import { lastBackupAt, markFileBackup } from '../core/backupNudge'
 import { useBackupRefresh } from '../BackupNudge'
 import { restorePhotos } from '../restore'
 import { CloudBackup, cloudStatus } from './CloudBackup'
-import { Stats } from './Stats'
+import { Stats, StatsPreview } from './Stats'
 import { checkUpdate, downloadUpdate, installedBuilt } from '../update'
 import { filmById } from '../core/films'
 import { formatDate, formatDateTime } from '../core/types'
@@ -219,9 +219,10 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
           </Group>
         </Section>
 
-        <Section>
+        <Section title="통계">
           <Group>
-            <Row chev onPress={() => setSpending(true)}><RowText>통계와 기록</RowText></Row>
+            <StatsPreview />
+            <Row chev onPress={() => setSpending(true)}><RowText>통계 더보기</RowText></Row>
           </Group>
         </Section>
 

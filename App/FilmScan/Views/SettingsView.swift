@@ -67,7 +67,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    NavigationLink("통계와 기록") { StatsView() }
+                    StatsPreviewCard()
+                    NavigationLink("통계 더보기") { StatsView() }
+                } header: {
+                    Text("통계")
                 }
 
                 if Features.meter { meterSection }

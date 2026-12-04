@@ -17,6 +17,7 @@ import { Btn, Canister, DateInput, Empty, EmptyText, Field, Footnote, Group, Pro
 import { Sheet, SheetBtn } from '../overlay'
 import type { PickedFile } from '../pick'
 import { importScans, readFiles } from '../scan'
+import { DarkroomSave } from '../Darkroom'
 import { RollRow } from '../RollRow'
 import { RollGalleryButton } from '../GallerySave'
 import { useTheme } from '../theme'
@@ -38,6 +39,8 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
   const [setIndex, setSetIndex] = useState(0)
   const [roll, setRoll] = useState<Roll>()
   const [progress, setProgress] = useState({ done: 0, total: 0 })
+  /** 암실 저장 효과: 컷 이미지와 다 됐는지, 다 되면 넘어갈 곳 */
+  const [darkroom, setDarkroom] = useState<{ frames: string[]; finished: boolean; then?: () => void }>()
   // 가져온 파일 이름 (폴더면 폴더 이름, 여러 개면 "첫 이름 외 n개")
   const folderName = files[0]?.name.includes('/') ? files[0].name.split('/')[0] : undefined
   const fileName = folderName || (files.length > 1 ? `${files[0].name} 외 ${files.length - 1}개` : files[0]?.name)
@@ -79,6 +82,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
     if (!roll || !set) return
     setPhase('saving')
     setProgress({ done: 0, total: set.files.length })
+    setDarkroom({ frames: (reversed ? reversedSet(set) : set).files.map((f) => f.uri), finished: false })
     try {
       const camera = roll.cameraId ? await db.cameras.get(roll.cameraId) : undefined
       const lensMap = new Map((await db.lenses.toArray()).map((l) => [l.id, l]))
@@ -87,10 +91,10 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
       // 프리와인딩: 마지막 파일이 1번 컷
       const updated = await importScans(reversed ? reversedSet(set) : set, roll, camera, lensAt, setProgress, meterOffset)
       setRoll(updated)
-      nav.toast('롤 보관함에 기록했어요')
-      nav.showRoll(updated.id)
-      onClose()
+      // 불이 켜지면 롤 화면으로
+      setDarkroom((d) => d && { ...d, finished: true, then: () => { nav.toast('롤 보관함에 기록했어요'); nav.showRoll(updated.id); onClose() } })
     } catch (e) {
+      setDarkroom(undefined)
       setError(`저장하지 못했어요. 기기 저장 공간이 부족할 수 있어요. (${(e as Error).message})`)
       setPhase('error')
     }
@@ -131,6 +135,8 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
           <EmptyText>{progress.done} / {progress.total}</EmptyText>
         </Empty>
       ) : null}
+
+      {darkroom ? <DarkroomSave frames={darkroom.frames} done={progress.done} total={progress.total} finished={darkroom.finished} onLightsOn={() => darkroom.then?.()} /> : null}
 
       {phase === 'done' && roll ? (
         <Empty icon="" title={`${roll.frameCount}장 기록 완료`}>

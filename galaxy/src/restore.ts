@@ -1,3 +1,4 @@
+import { stableId } from './core/stableId'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 // 웹 core/restore.ts (사진·썸네일은 기기 파일)
 import { db, restoreRoll } from './data'
@@ -52,7 +53,7 @@ export async function restorePhotos(files: PickedFile[]) {
     if (!mark) {
       const g = guessRollFromMeta(data)
       if (!g) continue
-      rollId = `meta-${hash(g.key)}`
+      rollId = stableId(`meta-${hash(g.key)}`)
       if (!guessed.has(rollId)) {
         const film = g.film ? allFilms().find((f) => filmDisplayName(f) === g.film) : undefined
         guessed.set(rollId, {

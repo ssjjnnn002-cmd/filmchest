@@ -48,6 +48,11 @@ final class CameraItem {
     var lensesChosen: Bool = false
     /// 이 카메라에 불러온 렌즈. 렌즈 탭의 등록은 그대로 두고 id만 붙인다.
     var linkedLensIDs: [UUID] = []
+    /// 디지털 카메라: 필름을 넣지 않는다 (장비·지출·통계에만, 렌즈는 어댑터로 같이 쓴다)
+    var digital: Bool = false
+    /// 판 날짜와 판 값. 있으면 '판 장비' (목록 맨 아래, 개수·필름 장착에서 빠진다)
+    var soldAt: Date?
+    var soldPrice: String?
 
     @Relationship(deleteRule: .nullify, inverse: \RollItem.camera)
     var rolls: [RollItem]? = []
@@ -109,6 +114,9 @@ final class LensItem {
     var apertureOpen: String = ""
     /// 최소개방 f값. 예: "16"
     var apertureClose: String = ""
+    /// 판 날짜와 판 값. 있으면 '판 장비'
+    var soldAt: Date?
+    var soldPrice: String?
 
     @Relationship(deleteRule: .nullify, inverse: \RollItem.lens)
     var rolls: [RollItem]? = []

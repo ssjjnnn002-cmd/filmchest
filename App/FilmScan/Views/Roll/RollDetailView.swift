@@ -39,6 +39,9 @@ struct RollDetailView: View {
     @State private var photoNote: String?
     @State private var photoTask: Task<Void, Never>?
     @State private var showContactSheet = false
+    /// 사진 보기 방식: 필름 스트립(기본) / 밀착 인화지
+    @AppStorage("rollViewSheet") private var sheetMode = false
+    @State private var sheetLoupe = false
     @State private var showFramePrint = false
     @State private var shotEdit: Int?
     @State private var viewing: ViewerTarget?
@@ -117,7 +120,7 @@ struct RollDetailView: View {
                 Section {
                     VStack(spacing: 10) {
                         Button { showContactSheet = true } label: {
-                            Label("밀착 인화지로 보기", systemImage: "square.grid.3x3").frame(maxWidth: .infinity)
+                            Label("밀착 인화지 내보내기", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                         }
                         .tint(Theme.safelight)
                         if Features.framePrint {
@@ -138,11 +141,20 @@ struct RollDetailView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 } header: {
                     // 상자 없이 화면 끝에서 끝까지 이어지는 필름 (섹션 머리는 모서리가 잘리지 않는다)
-                    FilmStripView(roll: roll) { frame in
-                        viewing = ViewerTarget(index: roll.sortedFrames.firstIndex(where: { $0.index == frame.index }) ?? 0)
+                    VStack(spacing: 10) {
+                        SheetViewBar(sheetMode: $sheetMode, loupe: $sheetLoupe)
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { stripInset = max(0, $0) }
+                        if sheetMode {
+                            // 인화지도 필름처럼 화면 끝에서 끝까지
+                            InlineContactSheet(roll: roll, loupe: sheetLoupe)
+                                .padding(.horizontal, -stripInset)
+                        } else {
+                            FilmStripView(roll: roll) { frame in
+                                viewing = ViewerTarget(index: roll.sortedFrames.firstIndex(where: { $0.index == frame.index }) ?? 0)
+                            }
+                            .padding(.horizontal, -stripInset)
+                        }
                     }
-                    .padding(.horizontal, -stripInset)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { stripInset = max(0, $0) }
                     .textCase(nil)
                     .padding(.bottom, 6)
                 }
@@ -605,7 +617,16 @@ struct RollDetailView: View {
 
     private func openPhotos() {
         #if os(iOS)
-        openURL(URL(string: "photos-redirect://")!)
+        // iOS는 다른 앱이 사진 앱의 특정 앨범을 바로 열 수 없다: 어디 있는지 먼저 알려 주고 사진 앱을 연다
+        withAnimation { photoNote = "앨범 탭 › \(roll.saveDestinationText)" }
+        photoTask?.cancel()
+        photoTask = Task {
+            try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled else { return }
+            openURL(URL(string: "photos-redirect://")!)
+            try? await Task.sleep(for: .seconds(2))
+            withAnimation { photoNote = nil }
+        }
         #else
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Photos.app"))
         #endif

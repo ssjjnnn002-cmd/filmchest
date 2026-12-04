@@ -4,7 +4,7 @@ import { getPref, setPref } from '../platform'
 import { db, wipeLocal } from '../db'
 import type { Frame, Roll } from './types'
 import { backupFileName, backupKey, exportAll, importAll } from './backup'
-import { FOLDER, ROOT_NAME, createFile, downloadUrl, ensureFolder, findByName, listChildren, mediaUrl, rollFolderName } from './driveApi'
+import { FOLDER, aliveIn, rootFolderId, createFile, downloadUrl, ensureFolder, findByName, listChildren, mediaUrl, rollFolderName } from './driveApi'
 import { rotatedBlob } from './importer'
 import { repairThumbs, restorePhotos } from './restore'
 import { readFilmchestMark } from './exif'
@@ -138,14 +138,32 @@ export function disconnectDrive(keep = false) {
 export const hasDriveToken = () => (!!token && token.until > Date.now() + 60_000) || !!refreshToken()
 
 type Fetchable = { status: number; ok: boolean }
-/** 드라이브 안 '필름함' 폴더 (지웠으면 다시 만든다) */
+/** 드라이브 안 '필름함' 폴더 (지웠으면 다시 만든다). 예전에 다른 폴더를 쓰고 있었으면 새 폴더 기준으로 처음부터 맞춘다 */
 async function rootFolder(t: string) {
-  const id = await ensureFolder(t, ROOT_NAME)
+  const id = await rootFolderId(t)
+  const before = getPref('driveRoot', '' as string)
+  if (before && before !== id) {
+    for (const k of ['driveFileId', 'driveModified', 'drivePulledAt', 'driveKey']) setPref(k, '')
+    setPref('driveRollFolders', '{}'); setPref('driveFrames', '{}')
+  }
   setPref('driveRoot', id)
   return id
 }
 async function putBlob(t: string, id: string, blob: Blob): Promise<Fetchable> {
   return fetch(mediaUrl(id), { method: 'PATCH', headers: { Authorization: `Bearer ${t}`, 'Content-Type': blob.type || 'application/octet-stream' }, body: blob })
+}
+
+/** 기록 백업 파일 id. 기억해 둔 파일이 휴지통·다른 폴더에 있으면 '필름함' 폴더의 파일을 다시 찾는다
+ *  (예전 파일에 계속 쓰면 다른 기기와 서로 다른 파일을 보게 된다). 바뀌면 처음부터 받아 합친다 */
+let checkedFile = ''
+async function backupFileId(t: string, root: string, create: boolean): Promise<string | undefined> {
+  const cached = getPref('driveFileId', '' as string)
+  if (cached && (cached === checkedFile || await aliveIn(t, cached, root))) { checkedFile = cached; return cached }
+  const id = (await findByName(t, backupFileName, root)) ?? (create ? await createFile(t, backupFileName, root, 'application/json') : undefined)
+  // 바뀌면 처음부터 받아 합치고, 이 기기 기록도 그 파일에 다시 올린다 ('올렸음' 표시는 예전 파일 기준이라 지운다)
+  if (id !== cached) { setPref('driveFileId', id ?? ''); setPref('driveModified', ''); setPref('drivePulledAt', '0'); setPref('driveKey', '') }
+  checkedFile = id ?? ''
+  return id
 }
 
 /** 기록 백업 파일: 드라이브 '필름함' 폴더 안 하나에 덮어쓴다. force가 아니면 바뀐 게 없을 때 건너뛴다 */
@@ -158,7 +176,7 @@ export async function backupToDrive(force = false) {
   let id = getPref('driveFileId', '' as string)
   if (!force && id && key === getPref('driveKey', '' as string)) { setPref('driveLast', String(Date.now())); notifyBackup(); void syncPhotosToDrive().catch(() => {}); return }
   const root = await rootFolder(t)
-  if (!id) id = (await findByName(t, backupFileName, root)) ?? (await createFile(t, backupFileName, root, 'application/json'))
+  id = (await backupFileId(t, root, true))!
   let res = await putBlob(t, id, blob)
   if (res.status === 404) {   // 드라이브에서 지운 경우 새로 만든다
     id = await createFile(t, backupFileName, root, 'application/json')
@@ -244,13 +262,19 @@ async function modifiedTime(t: string, id: string): Promise<string | undefined> 
   } catch { return undefined }
 }
 
+// 맞추기 규칙이 바뀌면(아이디 비교 방식 등) 한 번은 파일이 안 바뀌었어도 다시 받아 합친다
+const SYNC_RULE = '3'
+
 /** 다른 기기(아이폰·갤럭시)가 올린 최신 기록이면 받아서 합친다. force면 늘 받는다 */
 export async function pullFromDrive(force = false) {
+  const ruleChanged = getPref('driveSyncRule', '' as string) !== SYNC_RULE
+  force ||= ruleChanged
+  // 규칙이 바뀌면 이 기기 기록도 한 번은 꼭 다시 올린다 (예전 파일에만 올라가 있던 수정이 빠지지 않게)
+  if (ruleChanged) setPref('driveKey', '')
   const t = await driveToken()
   const root = await rootFolder(t)
-  const id = getPref('driveFileId', '' as string) || await findByName(t, backupFileName, root)
+  const id = await backupFileId(t, root, false)
   if (!id) return undefined
-  setPref('driveFileId', id)
   // 파일이 바뀌지 않았으면 받지 않는다 (몇 초마다 확인해도 가볍게, 아이폰과 같음)
   const mod = await modifiedTime(t, id)
   if (!force && mod && mod === getPref('driveModified', '' as string)) return undefined
@@ -264,15 +288,23 @@ export async function pullFromDrive(force = false) {
   const localUnpushed = (await backupKey(await exportAll())) !== getPref('driveKey', '' as string)
   const counts = await importAll(blob, { sync: true })
   setPref('drivePulledAt', String(saved))
+  setPref('driveSyncRule', SYNC_RULE)
   if (!localUnpushed) setPref('driveKey', await backupKey(await exportAll()))
+  else if (ruleChanged) void backupToDrive().catch(() => {})
   return counts
+}
+
+/** 이 기기에 아직 안 올린 기록이 있으면 올린다 (앱을 닫느라 끊긴 올리기를 다음에 열 때 이어 간다) */
+async function pushIfPending() {
+  if ((await backupKey(await exportAll())) === getPref('driveKey', '' as string)) return
+  await backupToDrive()
 }
 
 /** 드라이브의 기록 백업으로 되살린다 */
 export async function restoreFromDrive() {
   const t = await driveToken()
   const root = await rootFolder(t)
-  const id = getPref('driveFileId', '') || await findByName(t, backupFileName, root)
+  const id = await backupFileId(t, root, false)
   if (!id) throw new Error('드라이브에 백업이 없어요')
   const res = await fetch(downloadUrl(id), { headers: { Authorization: `Bearer ${t}` } })
   if (!res.ok) throw new Error('백업을 받지 못했어요')
@@ -325,7 +357,8 @@ export function startDriveAutoBackup() {
   // 구글 로그인 도구를 미리 받아 둔다: 버튼을 누른 순간 바로 창을 열어야 팝업으로 막히지 않는다
   if (driveConnected()) void loadScript().catch(() => {})
   const live = () => driveConnected() && hasDriveToken()
-  const pull = () => { if (live() && document.visibilityState === 'visible') void pullFromDrive().catch(() => {}).then(() => pullPhotosFromDrive()).catch(() => {}) }
+  // 열 때·다시 볼 때: 받아 합치고, 지난번에 닫느라 못 올린 기록이 있으면 이어서 올린다
+  const pull = () => { if (live() && document.visibilityState === 'visible') void pullFromDrive().catch(() => {}).then(() => pushIfPending()).then(() => pullPhotosFromDrive()).catch(() => {}) }
   pull()
   // 보고 있는 동안 5초마다 다른 기기(아이폰·갤럭시)에서 고친 기록을 받아 온다 (파일이 바뀌었을 때만), 사진은 1분마다
   let quick = false

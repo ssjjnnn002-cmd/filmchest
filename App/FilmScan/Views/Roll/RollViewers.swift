@@ -272,14 +272,14 @@ enum ContactSheetBuilder {
     }
 
     @MainActor
-    static func render(roll: RollItem, width: Int, title: String? = nil, includeInfo: Bool = true) async -> CGImage? {
+    static func render(roll: RollItem, width: Int, title: String? = nil, includeInfo: Bool = true, dark: Bool = false, marginRatio: CGFloat = 0.045) async -> CGImage? {
         let thumbs = roll.sortedFrames.map(\.thumbnail)
         let format = roll.format
         let film = roll.film
         let header = includeInfo ? header(for: roll) : nil
         return await Task.detached(priority: .userInitiated) {
             ContactSheetRenderer.render(frameCount: thumbs.count, format: format, film: film,
-                                        options: .init(pixelWidth: width, header: header, title: title),
+                                        options: .init(pixelWidth: width, header: header, title: title, dark: dark, marginRatio: marginRatio),
                                         image: { i, max in thumbs[i].flatMap { ImageThumbnail.make(data: $0, maxPixel: max) } })
         }.value
     }

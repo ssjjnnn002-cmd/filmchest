@@ -31,7 +31,10 @@ interface Drag { id: string; slot: LayoutRectangle; dx: number; dy: number }
 export function Library() {
   const c = useTheme()
   const nav = useNav()
-  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((x) => !x.deletedAt).toArray(), [])
+  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((x) => !x.deletedAt && !x.soldAt).toArray(), [])
+  // 판 카메라: 목록 맨 아래 따로 (순서 바꾸기·필름 장착에서 빠진다, 아이폰·웹과 같음)
+  const soldCameras = useLiveQuery(async () => (await db.cameras.filter((x) => !x.deletedAt && !!x.soldAt).toArray())
+    .sort((a, b) => (b.soldAt ?? 0) - (a.soldAt ?? 0)), []) ?? []
   const rolls = useLiveQuery(async () => (await db.rolls.where('status').equals('loaded').toArray()).filter(kept), []) ?? []
   const [adding, setAdding] = useState(false)
   const [gear, setGear] = useState<GearKind | 'camera'>('camera')
@@ -48,6 +51,11 @@ export function Library() {
   useEffect(() => { void migrateAccessories() }, [])
   const lensTags = useLiveQuery(async () => (await db.lenses.toArray()).flatMap((x) => x.tags ?? []), []) ?? []
   const filterTags = useLiveQuery(async () => (await db.filters.toArray()).flatMap((x) => x.tags ?? []), []) ?? []
+  // 탭 이름 옆 개수: 카메라·렌즈·액세서리는 몇 개, 필름은 재고 몇 롤 (아이폰·웹과 같음)
+  const tabCounts = useLiveQuery(async () => ({
+    lens: (await db.lenses.toArray()).filter((l) => !l.soldAt).length, filter: (await db.filters.toArray()).length,
+    film: (await db.filmLots.toArray()).reduce((n, l) => n + Math.max(0, l.count ?? 0), 0),
+  }), []) ?? { lens: 0, filter: 0, film: 0 }
   const [gearAdd, setGearAdd] = useState(false)
   const [settings, setSettings] = useState<boolean | 'backup'>(false)
   const [layout, setLayout] = useState<string>(getPref('libraryLayout', 'grid'))
@@ -71,7 +79,7 @@ export function Library() {
   }, [signature])
 
   const loadedFor = (x: Camera) => rolls.find((r) => r.cameraId === x.id)
-  const empty = (cameras ?? []).filter((x) => !loadedFor(x)).length
+  const empty = (cameras ?? []).filter((x) => !loadedFor(x) && !x.digital).length
   const byId = new Map((cameras ?? []).map((x) => [x.id, x]))
   const shown = (order.length ? order : (cameras ?? []).map((x) => x.id))
     .map((id) => byId.get(id))
@@ -169,7 +177,7 @@ export function Library() {
       {!editing ? <BackupNudge onBackup={() => setSettings('backup')} /> : null}
       {!editing && (
         <View style={{ marginBottom: 12 }}>
-          <Segmented value={gear} options={[['camera', '카메라'], ['lens', '렌즈'], ['filter', '액세서리'], ['film', '필름']]} onChange={(g) => { setGear(g); setTag(undefined); setSearch('') }} />
+          <Segmented value={gear} options={[['camera', `카메라 ${(cameras ?? []).length}`], ['lens', `렌즈 ${tabCounts.lens}`], ['filter', `액세서리 ${tabCounts.filter}`], ['film', `필름 ${tabCounts.film}`]]} onChange={(g) => { setGear(g); setTag(undefined); setSearch('') }} />
         </View>
       )}
       {!editing ? (
@@ -248,6 +256,12 @@ export function Library() {
           </View>
         </View>
       ) : null}
+      {gear === 'camera' && !editing && soldCameras.length > 0 ? (
+        <View style={{ gap: 8, marginTop: 18, opacity: 0.7 }}>
+          <GroupTitle>{`판 장비 · ${soldCameras.length}`}</GroupTitle>
+          <View style={{ backgroundColor: c.cell, borderRadius: 22 }}>{soldCameras.map((x) => <CameraRow key={x.id} camera={x} />)}</View>
+        </View>
+      ) : null}
 
       {adding ? <CameraEdit onClose={() => setAdding(false)} /> : null}
       {gearAdd && gear !== 'camera' ? <GearAdd kind={gear} onClose={() => setGearAdd(false)} /> : null}
@@ -303,6 +317,13 @@ function ReorderItem({ id, first, editing, placeholder, grid, width, onLayout, o
   )
 }
 
+/** 필름 칸 대신 보여 주는 글자: 판 장비 / 디지털 (아이폰·웹과 같음) */
+function cameraState(camera: Camera, roll?: Roll): string | undefined {
+  if (camera.soldAt) { const d = new Date(camera.soldAt); return `판매 ${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}` }
+  if (camera.digital && !roll) return '디지털'
+  return undefined
+}
+
 function CameraCard({ camera, roll, editing }: { camera: Camera; roll?: Roll; editing?: boolean }) {
   const c = useTheme()
   // 그냥 사진(배경 안 지운 사진)이면 카드 위쪽·양옆을 꽉 채운다
@@ -326,7 +347,11 @@ function CameraCard({ camera, roll, editing }: { camera: Camera; roll?: Roll; ed
         <TagLine tags={camera.tags} />
       </Pressable>
       <View style={{ height: 0.5, backgroundColor: c.sep }} />
-      {roll ? (
+      {cameraState(camera, roll) ? (
+        <View style={{ height: 36, borderRadius: 999, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: c.muted, fontSize: 14, fontWeight: '600' }}>{cameraState(camera, roll)}</Text>
+        </View>
+      ) : roll ? (
         <Pressable disabled={editing} onPress={() => nav.push({ type: 'roll', id: roll.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, minWidth: 0 }}>
           <Canister film={filmById(roll.filmId)} size={30} />
           <Text numberOfLines={1} style={{ flex: 1, color: c.safelight, fontSize: 15, fontWeight: '600' }}>{rollFilmName(roll)}</Text>
@@ -355,12 +380,12 @@ function CameraRow({ camera, roll, editing }: { camera: Camera; roll?: Roll; edi
           {camera.brand ? <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '500', color: c.muted, lineHeight: 15 }}>{camera.brand}</Text> : null}
           <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{camera.model || camera.brand}</Text>
           <Text numberOfLines={1} style={{ fontSize: 14, color: roll ? c.safelight : c.muted }}>
-            {roll ? rollFilmName(roll) : '비어 있음'}{batteryDue(camera) ? <Text style={{ color: c.warn, fontSize: 12, fontWeight: '600' }}>  배터리 교체</Text> : null}
+            {cameraState(camera, roll) ?? (roll ? rollFilmName(roll) : '비어 있음')}{batteryDue(camera) ? <Text style={{ color: c.warn, fontSize: 12, fontWeight: '600' }}>  배터리 교체</Text> : null}
           </Text>
           <TagLine tags={camera.tags} />
         </View>
       </Pressable>
-      {editing ? <View style={{ width: 34 }} /> : roll
+      {editing ? <View style={{ width: 34 }} /> : cameraState(camera, roll) ? null : roll
         ? <Canister film={filmById(roll.filmId)} thumb={[56, 35]} />
         : <Btn label="필름 장착" kind="soft" size="small" onPress={() => nav.loadFilm(camera.id)} />}
     </View>

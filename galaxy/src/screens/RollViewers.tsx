@@ -6,16 +6,17 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { StatusBar } from 'expo-status-bar'
 import * as Sharing from 'expo-sharing'
-import Svg, { Path } from 'react-native-svg'
+import Svg, { Defs, LinearGradient as SvgLinear, Path, Rect, Stop, SvgXml } from 'react-native-svg'
+import { LOUPE_SVG } from '../loupeSvg'
 import { db } from '../data'
-import { useLiveQuery } from '../store'
+import { getPref, setPref, useLiveQuery } from '../store'
 import { useNav } from '../App'
 import type { Camera, Frame, Roll } from '../core/types'
 import { formatInfo } from '../core/types'
 import { exposureText, meterShotAt } from '../core/meter'
 import { edgeMarking } from '../core/films'
 import { bytesText, cameraName, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations } from '../core/display'
-import { Btn, Field, Group, Section, Toggle } from '../kit'
+import { Btn, Field, Group, Section, Segmented, Toggle } from '../kit'
 import { Icon } from '../icons'
 import { FullModal, iosCurve, Menu, OverlayBoundary, Sheet, SheetBtn } from '../overlay'
 import { RollShotEdit } from './ManualRecord'
@@ -25,6 +26,7 @@ import { saveImagesToGallery } from '../gallery'
 import { webTool } from '../webTools'
 import { rotatedFile, rotatedForView } from '../scan'
 import { useTheme } from '../theme'
+import { GlassBtn } from '../page'
 
 /** 필름 롤을 펼친 모양. 가장자리 구멍은 바탕색으로 뚫는다. */
 export function FilmStrip({ roll, frames, onSelect }: { roll: Roll; frames: Frame[]; onSelect: (i: number) => void }) {
@@ -305,6 +307,54 @@ function headerFor(roll: Roll, camera?: Camera, lensName?: string) {
   return parts.join('  ·  ')
 }
 
+/** 루페: 인화지를 네거티브처럼 뒤집어 놓고, 손가락 자리를 둥근 확대경으로 원래 사진처럼 크게 본다. 손을 떼도 남는다 (웹 LoupeSheet) */
+function LoupeSheet({ uri, zoom = 3, diameter = 230, inline = false }: { uri: string; zoom?: number; diameter?: number; inline?: boolean }) {
+  const [nat, setNat] = useState<{ w: number; h: number }>()
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  /** 확대경 가운데 (인화지 안 좌표 0~1). 켜자마자 가운데에 떠 있다 */
+  const [spot, setSpot] = useState({ x: 0.5, y: 0.5 })
+  const from = useRef({ x: 0.5, y: 0.5 })
+  const pop = useRef(new Animated.Value(0)).current
+  useEffect(() => { Image.getSize(uri, (w, h) => setNat({ w, h }), () => {}) }, [uri])
+  useEffect(() => { Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 22, bounciness: 8 }).start() }, [pop])
+
+  const aspect = nat ? nat.w / Math.max(nat.h, 1) : 1
+  const fit = size.w / Math.max(size.h, 1) > aspect ? { w: size.h * aspect, h: size.h } : { w: size.w, h: size.w / aspect }
+  const origin = { x: (size.w - fit.w) / 2, y: (size.h - fit.h) / 2 }
+  const clamp = (v: number) => Math.min(Math.max(v, 0), 1)
+  // 끄는 만큼 확대경이 따라 움직인다
+  const pan = Gesture.Pan().runOnJS(true).minDistance(0)
+    .onBegin(() => { from.current = spot })
+    .onUpdate((e) => { if (fit.w) setSpot({ x: clamp(from.current.x + e.translationX / fit.w), y: clamp(from.current.y + e.translationY / fit.h) }) })
+
+  // 확대경이 놓인 자리 = 그 자리를 그대로 크게
+  const lx = spot.x * fit.w, ly = spot.y * fit.h
+  const lens = nat && fit.w > 0 ? (
+    <Animated.View pointerEvents="none" style={{
+      position: 'absolute', left: origin.x + lx - diameter / 2, top: origin.y + ly - diameter / 2, width: diameter, height: diameter,
+      borderRadius: diameter / 2, boxShadow: '0px 8px 28px rgba(0,0,0,0.45)', opacity: pop,
+      transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }],
+    }}>
+      <View style={{ flex: 1, borderRadius: diameter / 2, overflow: 'hidden', backgroundColor: '#000' }}>
+        <Image source={{ uri }} style={{ position: 'absolute', left: diameter / 2 - lx * zoom, top: diameter / 2 - ly * zoom, width: fit.w * zoom, height: fit.h * zoom }} />
+        <View style={{ position: 'absolute', inset: 0, borderRadius: diameter / 2, borderWidth: 6, borderColor: '#000' }} />
+        <View style={{ position: 'absolute', inset: 6, borderRadius: diameter / 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }} />
+      </View>
+    </Animated.View>
+  ) : null
+
+  return (
+    <GestureDetector gesture={pan}>
+      <View accessibilityLabel="루페: 끌어서 옮기면 그 자리를 크게 볼 수 있어요" collapsable={false}
+        onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+        style={inline ? { width: '100%', aspectRatio: nat ? nat.w / nat.h : 3, overflow: 'visible', zIndex: 5 } : { flex: 1, marginHorizontal: 12, overflow: 'hidden' }}>
+        {nat ? <Image source={{ uri }} style={{ position: 'absolute', left: origin.x, top: origin.y, width: fit.w, height: fit.h }} /> : null}
+        {lens}
+      </View>
+    </GestureDetector>
+  )
+}
+
 /** 밀착 인화지 미리보기. 저장은 만들기를 누른 다음 고른다. (그림은 웹 contactSheet.ts) */
 export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames: Frame[]; onClose: () => void }) {
   const c = useTheme()
@@ -318,6 +368,8 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
   const [uri, setUri] = useState<string>()
   const [exporting, setExporting] = useState(false)
   const [canMake, setCanMake] = useState(false)
+  const [loupe, setLoupe] = useState(false)
+  const [dark, setDark] = useSheetDark()
   const thumbs = useRef<(string | null)[] | null>(null)
 
   useEffect(() => {
@@ -330,6 +382,7 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
           width: 4200,
           header: info ? headerFor(roll, camera, lens ? `${lens.model}` : undefined) : undefined,
           title: useTitle && title.trim() ? title.trim() : undefined,
+          dark,
         },
       }).catch(() => undefined)
       if (cancelled || !data) return
@@ -337,7 +390,7 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
     }, uri ? 350 : 0)
     return () => { cancelled = true; clearTimeout(t) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frames, camera, lens, useTitle, title, info])
+  }, [frames, camera, lens, useTitle, title, info, dark])
 
   useEffect(() => {
     const t = setTimeout(() => setCanMake(true), 500)
@@ -364,10 +417,19 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
           <View style={{ paddingTop: insets.top + 10, paddingBottom: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <Btn label="닫기" kind="ghost" onPress={onClose} />
             <Text numberOfLines={1} style={{ flexShrink: 1, color: c.ink, fontSize: 17, fontWeight: '600' }}>{rollFilmName(roll)}</Text>
-            <View style={{ width: 60 }} />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable onPress={() => setDark(!dark)} accessibilityLabel={`인화지 배경: ${dark ? '검정' : '흰색'}`}
+                style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.glass, borderWidth: 0.5, borderColor: c.glassLine, boxShadow: c.shadowGlass }}>
+                <PaperDot dark={dark} />
+              </Pressable>
+              <Pressable accessibilityLabel="루페" accessibilityState={{ selected: loupe }} onPress={() => setLoupe((v) => !v)}
+                style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <LoupeFace on={loupe} size={36} />
+              </Pressable>
+            </View>
           </View>
           <View style={{ flex: 1 }}>
-            {uri ? <ZoomView uri={uri} /> : (
+            {uri ? (loupe ? <LoupeSheet uri={uri} /> : <ZoomView uri={uri} />) : (
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 }}>
                 <ActivityIndicator color={c.muted} />
                 <Text style={{ color: c.muted, fontSize: 17 }}>펼치는 중…</Text>
@@ -379,6 +441,9 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
           </View>
           {exporting ? (
             <Sheet title="밀착 인화지로 만들기" onClose={() => setExporting(false)} left={null} right={<SheetBtn label="완료" accent onPress={() => setExporting(false)} />}>
+              <Section>
+                <Segmented value={dark ? 'dark' : 'light'} options={[['light', '흰 배경'], ['dark', '검은 배경']]} onChange={(v) => setDark(v === 'dark')} />
+              </Section>
               <Section foot={roll.note ? '롤 메모로 제목을 채웠어요.' : undefined}>
                 <Group>
                   <Toggle label="제목 넣기" value={useTitle} onChange={setUseTitle} />
@@ -402,3 +467,97 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
   )
 }
 
+
+/** 롤 화면 '밀착 인화지' 보기: 화면 그대로 인화지로 바꿔 본다. 흰/검은 배경, 루페 (웹 InlineContactSheet) */
+export function InlineContactSheet({ roll, frames, loupe }: { roll: Roll; frames: Frame[]; loupe: boolean }) {
+  const c = useTheme()
+  const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
+  // 종이는 앱 테마를 따른다 (밝으면 흰색, 어두우면 검정)
+  const dark = c.dark
+  const [uri, setUri] = useState<string>()
+  const [aspect, setAspect] = useState(3)
+  const thumbs = useRef<(string | null)[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      thumbs.current ??= await Promise.all(frames.map((f) => (f.thumb ? readBytes(f.thumb).then(bytesToB64).catch(() => null) : null)))
+      const data = await webTool<string>('contactSheet', {
+        images: thumbs.current, format: rollCameraFormat(camera, roll), stock: rollFilm(roll), options: { width: 2400, dark, marginRatio: 0.035 },
+      }).catch(() => undefined)
+      if (cancelled || !data) return
+      const u = writeBytes('sheets', `${roll.id}-inline-${Date.now()}.jpg`, b64ToBytes(data))
+      Image.getSize(u, (w, h) => setAspect(w / Math.max(h, 1)), () => {})
+      setUri(u)
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frames, camera, dark])
+
+  return (
+    <View style={{ marginBottom: 12, zIndex: 5 }}>
+      {!uri ? <View style={{ height: 160, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.muted} /></View>
+        : <View style={{ marginHorizontal: -16 }}>{loupe ? <LoupeSheet uri={uri} diameter={200} inline />
+          : <Image source={{ uri }} style={{ width: '100%', aspectRatio: aspect }} />}</View>}
+    </View>
+  )
+}
+
+/** 인화지 배경(흰/검정): 롤 화면·내보내기 같은 설정. 바뀌면 열린 화면 모두 따라간다 */
+const sheetDarkListeners = new Set<(v: boolean) => void>()
+export function useSheetDark(): [boolean, (v: boolean) => void] {
+  const [dark, setDark] = useState(getPref<string>('contactSheetDark', '0') === '1')
+  useEffect(() => { sheetDarkListeners.add(setDark); return () => { sheetDarkListeners.delete(setDark) } }, [])
+  return [dark, (v) => { setPref('contactSheetDark', v ? '1' : '0'); sheetDarkListeners.forEach((f) => f(v)) }]
+}
+
+function PaperDot({ dark }: { dark: boolean }) {
+  return <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: dark ? '#000' : '#fff', borderWidth: 1, borderColor: dark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.25)' }} />
+}
+
+/** 롤 화면 보기 줄: 왼쪽 기본/밀착 인화지 (아이콘 두 개), 밀착 인화지일 때 오른쪽에 배경·루페 */
+export function SheetViewBar({ sheetMode, onMode, loupe, onLoupe }: { sheetMode: boolean; onMode: (v: boolean) => void; loupe: boolean; onLoupe: (v: boolean) => void }) {
+  const c = useTheme()
+  const seg = (value: boolean, icon: string, label: string) => {
+    const on = sheetMode === value
+    return (
+      <Pressable accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={() => { onMode(value); if (!value) onLoupe(false) }}
+        style={{ width: 40, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.card : 'transparent', boxShadow: on ? '0px 1px 2px rgba(0,0,0,0.12)' : undefined }}>
+        <Icon name={icon} size={value ? 15 : 16} color={on ? c.safelight : c.muted} />
+      </Pressable>
+    )
+  }
+  const chip = { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' } as const
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 32, marginBottom: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 2, padding: 2, borderRadius: 16, backgroundColor: c.fill }}>
+        {seg(false, 'film', '기본')}
+        {seg(true, 'grid', '밀착 인화지')}
+      </View>
+      {sheetMode ? (
+        <Pressable accessibilityLabel="루페" accessibilityState={{ selected: loupe }} onPress={() => onLoupe(!loupe)} style={{ marginLeft: 'auto' }}>
+          <LoupeFace on={loupe} size={32} />
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+/** 루페 버튼 얼굴: 실제 루페 그림. 꺼짐은 흰 동그라미, 켜짐은 파란 유리 동그라미 (아이폰 LoupeIcon · 웹 LoupeFace와 같음) */
+export function LoupeFace({ on, size }: { on: boolean; size: number }) {
+  const icon = size * 0.66
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', overflow: 'visible',
+      backgroundColor: '#fff', boxShadow: on ? '0 1px 8px rgba(31,112,230,0.35)' : '0 1px 5px rgba(0,0,0,0.14)' }}>
+      {on ? (
+        <Svg width={size} height={size} style={{ position: 'absolute' }}>
+          <Defs><SvgLinear id="lpOn" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#6bc2ff" /><Stop offset="1" stopColor="#1f70e6" /></SvgLinear></Defs>
+          <Rect x={0} y={0} width={size} height={size} rx={size / 2} fill="url(#lpOn)" stroke="rgba(255,255,255,0.45)" strokeWidth={0.8} />
+        </Svg>
+      ) : null}
+      <View style={{ transform: [{ scale: on ? 1.06 : 1 }] }}>
+        <SvgXml xml={LOUPE_SVG} width={icon} height={icon} />
+      </View>
+    </View>
+  )
+}

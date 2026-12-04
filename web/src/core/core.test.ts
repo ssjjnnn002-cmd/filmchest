@@ -196,16 +196,17 @@ describe('syncMerge', () => {
     expect(remoteWins({ id: 'a', updatedAt: 100 }, { id: 'a', updatedAt: 200 })).toBe(true)
     expect(remoteWins({ id: 'a' }, { id: 'a' })).toBe(true)
   })
-  it('지운 뒤 고치지 않은 줄만 지운다 (대소문자 무시)', () => {
-    const t = addTomb({}, 'rolls', 'ABC', 500)
-    expect(tombKills(t, 'rolls', { id: 'abc', updatedAt: 400 })).toBe(true)
-    expect(tombKills(t, 'rolls', { id: 'abc', updatedAt: 600 })).toBe(false)
-    expect(tombKills(t, 'cameras', { id: 'abc' })).toBe(false)
+  it('지운 뒤 고치지 않은 줄만 지운다 (UUID 대소문자 무시)', () => {
+    const U = '690D3D94-A48C-4349-A1E2-7C8160307380'
+    const t = addTomb({}, 'rolls', U, 500)
+    expect(tombKills(t, 'rolls', { id: U.toLowerCase(), updatedAt: 400 })).toBe(true)
+    expect(tombKills(t, 'rolls', { id: U.toLowerCase(), updatedAt: 600 })).toBe(false)
+    expect(tombKills(t, 'cameras', { id: U })).toBe(false)
   })
   it('지움 표시를 합치고 오래된 것은 버린다', () => {
     const now = Date.now()
     const t = mergeTombs(addTomb({}, 'rolls', 'a', now - 1000), addTomb({}, 'rolls', 'a', now))
-    expect(t.rolls.a).toBe(now)
+    expect(Object.values(t.rolls)).toEqual([now])
     expect(pruneTombs(addTomb({}, 'rolls', 'b', now - 100 * 86_400_000), now)).toEqual({})
   })
   it('받은 줄에서 빠진 칸은 빠지고, 이 기기 사진 값만 남는다', () => {

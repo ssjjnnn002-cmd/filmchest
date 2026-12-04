@@ -22,9 +22,11 @@ struct RootView: View {
     private var pendingCount: Int { rolls.filter { $0.deletedAt == nil && ($0.status == .finished || $0.status == .atLab) }.count }
 
     /// 바뀐 기록을 올린다: 파일 앱 폴더, 구글 드라이브 기록, 스캔 사진 (바뀐 게 없으면 건너뛴다)
-    private func syncNow(delay: Double) {
+    private func syncNow(delay: Double, keepAwake: Bool = false) {
         syncTask?.cancel()
+        let awake = keepAwake ? BackgroundUpload.beginSync() : nil
         syncTask = Task {
+            defer { if let awake { BackgroundUpload.endSync(awake) } }
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
             guard !Task.isCancelled else { return }
             _ = try? AutoBackup.run(context)
@@ -138,7 +140,8 @@ struct RootView: View {
         }
         // 확장이 앱을 열지 못했을 때를 대비해, 앱이 앞으로 올 때 대기함을 확인한다
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { syncNow(delay: 0) }
+            // 뒤로 가거나 닫아도 iOS가 주는 시간(약 30초) 안에 기록 올리기를 끝낸다
+            if phase == .background { syncNow(delay: 0, keepAwake: true) }
             // 열 때: 다른 기기 기록을 받고, 아직 안 올린 기록·사진을 올린다
             if phase == .active { DriveSync.onActive(context); syncNow(delay: 3) }
             if phase == .active, router.importRequest == nil, router.incoming == nil, router.incomingPhotos == nil {

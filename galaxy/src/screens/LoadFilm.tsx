@@ -20,7 +20,7 @@ import { CustomFilmEdit } from './CustomFilmEdit'
 
 export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: string; onClose: (loaded?: Roll) => void }) {
   const c = useTheme()
-  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((x) => !x.deletedAt).toArray(), [])
+  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((x) => !x.deletedAt && !x.soldAt && !x.digital).toArray(), [])
   const rollsLoaded = useLiveQuery(() => db.rolls.orderBy('loadedAt').reverse().toArray(), [])
   const rolls = rollsLoaded ?? []
   const allLenses = useLiveQuery(() => db.lenses.toArray(), []) ?? []

@@ -26,6 +26,10 @@ struct CameraEditView: View {
     @State private var purchaseDate = Date()
     @State private var price = ""
     @State private var seller = ""
+    @State private var digital = false
+    @State private var hasSoldDate = false
+    @State private var soldDate = Date()
+    @State private var soldPrice = ""
     @State private var showCatalog = false
     @FocusState private var focus: Field?
 
@@ -64,8 +68,11 @@ struct CameraEditView: View {
                         modelSuggestions
                     }
                     LabeledField("별명 (선택)", text: $nickname)
-                    Picker("포맷", selection: $format) {
-                        ForEach(FilmFormat.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                    Toggle("디지털 카메라", isOn: $digital)
+                    if !digital {
+                        Picker("포맷", selection: $format) {
+                            ForEach(FilmFormat.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                        }
                     }
                 } header: {
                     HStack {
@@ -169,9 +176,11 @@ struct CameraEditView: View {
                 }
 
                 PurchaseFields(hasDate: $hasPurchaseDate, date: $purchaseDate, price: $price, seller: $seller)
+                SoldFields(hasDate: $hasSoldDate, date: $soldDate, price: $soldPrice)
 
                 AccessoryLinkFields(ids: $accessoryIDs, bodyPrice: price)
 
+                if !digital {
                 Section {
                     HStack(spacing: 8) {
                         windChoice(title: "정순", detail: "1 → 끝", value: false)
@@ -181,6 +190,7 @@ struct CameraEditView: View {
                     Text("필름 감기")
                 } footer: {
                     Text("프리와인딩은 필름을 먼저 끝까지 감아 두고 카운트가 거꾸로 줄어드는 카메라예요. 스캔을 가져올 때 마지막 사진을 1번 컷으로 거꾸로 넣어요.")
+                }
                 }
             }
             .filmForm()
@@ -343,6 +353,10 @@ struct CameraEditView: View {
         purchaseDate = camera.purchasedAt ?? Date()
         price = camera.price ?? ""
         seller = camera.seller ?? ""
+        digital = camera.digital
+        hasSoldDate = camera.soldAt != nil
+        soldDate = camera.soldAt ?? Date()
+        soldPrice = camera.soldPrice ?? ""
     }
 
     // MARK: 자동완성
@@ -439,6 +453,9 @@ struct CameraEditView: View {
         target.purchasedAt = hasPurchaseDate ? purchaseDate : nil
         target.price = PriceText.grouped(price).nilIfBlank
         target.seller = seller.nilIfBlank
+        target.digital = digital
+        target.soldAt = hasSoldDate ? soldDate : nil
+        target.soldPrice = hasSoldDate ? PriceText.grouped(soldPrice).nilIfBlank : nil
         if let place = seller.nilIfBlank { SellerDirectory.remember(place) }
         target.photo = photo
         target.spinFrames = spin

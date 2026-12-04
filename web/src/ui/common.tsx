@@ -56,6 +56,7 @@ const icons: Record<string, IconDef> = {
   folderPlus: { d: 'M15 6.8h-4l-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12.5a2 2 0 0 0 2-2V13 M18.6 4v6.4 M15.4 7.2h6.4' },
   plus: { d: 'M12 4.8v14.4 M4.8 12h14.4', width: 2.1 },
   gear: { d: gearPath(), width: 1.6 },
+  loupe: { d: 'M8.2 2.5h7.6a1.2 1.2 0 0 1 1.2 1.2V7H7V3.7a1.2 1.2 0 0 1 1.2-1.2z M7.4 7L5 18.5 M16.6 7L19 18.5 M5 18.5a7 2.3 0 1 0 14 0a7 2.3 0 1 0 -14 0' },
   grid: { d: `${roundSq(4, 4, 6.8, 1.8)} ${roundSq(13.2, 4, 6.8, 1.8)} ${roundSq(4, 13.2, 6.8, 1.8)} ${roundSq(13.2, 13.2, 6.8, 1.8)}` },
   list: { d: 'M9 6.5h11 M9 12h11 M9 17.5h11 M4.6 6.5h.01 M4.6 12h.01 M4.6 17.5h.01', width: 2.1 },
   back: { d: 'M14.8 5.2 8 12l6.8 6.8', width: 2.2 },

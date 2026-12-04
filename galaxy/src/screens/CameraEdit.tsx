@@ -17,7 +17,7 @@ import { Btn, Chip, DateInput, Field, Footnote, Group, RangeSlider, Row, RowText
 import { Sheet, SheetBtn } from '../overlay'
 import { groupPrice } from '../core/optics'
 import { PhotoRows } from '../gearExtras'
-import { AccessoryLinkFields, PurchaseFields, rememberSeller, useUsedSellers } from './Gear'
+import { AccessoryLinkFields, PurchaseFields, SoldFields, rememberSeller, useUsedSellers } from './Gear'
 import { useTheme } from '../theme'
 import { OptionalDate, TagField } from '../gearExtras'
 
@@ -100,6 +100,9 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
   const [purchasedAt, setPurchasedAt] = useState(camera?.purchasedAt)
   const [price, setPrice] = useState(groupPrice(camera?.price ?? ''))
   const [seller, setSeller] = useState(camera?.seller ?? '')
+  const [digital, setDigital] = useState(!!camera?.digital)
+  const [soldAt, setSoldAt] = useState(camera?.soldAt)
+  const [soldPrice, setSoldPrice] = useState(groupPrice(camera?.soldPrice ?? ''))
   const [focus, setFocus] = useState<'brand' | 'model' | null>(null)
   const [showCatalog, setShowCatalog] = useState(false)
 
@@ -183,6 +186,8 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
       sortOrder: camera?.sortOrder ?? Math.max(0, ...all.map((x) => x.sortOrder)) + 1,
       lensesChosen: camera?.lensesChosen,
       lensIds: camera?.lensIds,
+      digital: digital || undefined,
+      soldAt, soldPrice: soldAt !== undefined ? groupPrice(soldPrice) || undefined : undefined,
     }
     rememberSeller(seller)
     if (photo) await saveCameraPhoto(data.id, b64ToBytes(photo))
@@ -214,9 +219,12 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
             <Chip key={catalogName(k)} label={brand ? k.model : catalogName(k)} flat active={k === known} onPress={() => apply(k)} />
           ))) : null}
           <Field label="별명 (선택)" value={nickname} onChangeText={setNickname} />
-          <Field label="포맷">
-            <Select value={format} title="포맷" onChange={setFormat} options={(Object.keys(formatInfo) as FilmFormat[]).map((k) => [k, formatInfo[k].name])} />
-          </Field>
+          <Toggle label="디지털 카메라" value={digital} onChange={setDigital} />
+          {!digital ? (
+            <Field label="포맷">
+              <Select value={format} title="포맷" onChange={setFormat} options={(Object.keys(formatInfo) as FilmFormat[]).map((k) => [k, formatInfo[k].name])} />
+            </Field>
+          ) : null}
         </Group>
       </Section>
 
@@ -282,14 +290,15 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
       </Section>
 
       <PurchaseFields date={purchasedAt} setDate={setPurchasedAt} price={price} setPrice={setPrice} seller={seller} setSeller={setSeller} used={usedSellers} />
+      <SoldFields date={soldAt} setDate={setSoldAt} price={soldPrice} setPrice={setSoldPrice} />
       <AccessoryLinkFields ids={accessoryIds} setIds={setAccessoryIds} bodyPrice={price} />
 
-      <Section title="필름 감기" foot="프리와인딩은 필름을 먼저 끝까지 감아 두고 카운트가 거꾸로 줄어드는 카메라예요. 스캔을 가져올 때 마지막 사진을 1번 컷으로 거꾸로 넣어요.">
+      {!digital ? <Section title="필름 감기" foot="프리와인딩은 필름을 먼저 끝까지 감아 두고 카운트가 거꾸로 줄어드는 카메라예요. 스캔을 가져올 때 마지막 사진을 1번 컷으로 거꾸로 넣어요.">
         <Segmented<'forward' | 'pre' | 'unset'>
           value={prewind === true ? 'pre' : prewind === false ? 'forward' : 'unset'}
           options={[['forward', '정순 · 1→끝'], ['pre', '프리와인딩 · 끝→1']]}
           onChange={(v) => setPrewind(v === 'pre')} />
-      </Section>
+      </Section> : null}
 
       {showCatalog ? <CatalogPicker onPick={(k) => { apply(k); setShowCatalog(false) }} onClose={() => setShowCatalog(false)} /> : null}
     </Sheet>

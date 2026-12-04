@@ -14,7 +14,7 @@ import { Sheet, useObjectURL } from '../ui/common'
 import { OptionalDate, TagField } from '../ui/gearExtras'
 import { PhotoActions } from '../ui/PhotoActions'
 import { groupPrice } from '../core/optics'
-import { AccessoryLinkFields, PurchaseFields, rememberSeller, useUsedSellers } from './Gear'
+import { AccessoryLinkFields, PurchaseFields, SoldFields, rememberSeller, useUsedSellers } from './Gear'
 
 const BODY_COLOR = '#1C1C1E'
 
@@ -99,6 +99,9 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
   const [purchasedAt, setPurchasedAt] = useState(camera?.purchasedAt)
   const [price, setPrice] = useState(groupPrice(camera?.price ?? ''))
   const [seller, setSeller] = useState(camera?.seller ?? '')
+  const [digital, setDigital] = useState(!!camera?.digital)
+  const [soldAt, setSoldAt] = useState(camera?.soldAt)
+  const [soldPrice, setSoldPrice] = useState(groupPrice(camera?.soldPrice ?? ''))
   const [focus, setFocus] = useState<'brand' | 'model' | null>(null)
   const [showCatalog, setShowCatalog] = useState(false)
   const photoURL = useObjectURL(photo)
@@ -169,6 +172,8 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
       sortOrder: camera?.sortOrder ?? Math.max(0, ...all.map((c) => c.sortOrder)) + 1,
       lensesChosen: camera?.lensesChosen,
       lensIds: camera?.lensIds,
+      digital: digital || undefined,
+      soldAt, soldPrice: soldAt !== undefined ? groupPrice(soldPrice) || undefined : undefined,
     }
     rememberSeller(seller)
     if (photo) await saveCameraPhoto(data.id, photo)
@@ -220,12 +225,17 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
             <label htmlFor="cam-nick">별명 (선택)</label>
             <input id="cam-nick" className="input" value={nickname} onChange={(e) => setNickname(e.target.value)} />
           </div>
-          <div className="field">
-            <label htmlFor="cam-format">포맷</label>
-            <select id="cam-format" className="input" value={format} onChange={(e) => setFormat(e.target.value as FilmFormat)}>
-              {Object.entries(formatInfo).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
-            </select>
-          </div>
+          <label className="toggle"><span>디지털 카메라</span>
+            <input type="checkbox" className="switch" checked={digital} onChange={(e) => setDigital(e.target.checked)} />
+          </label>
+          {!digital && (
+            <div className="field">
+              <label htmlFor="cam-format">포맷</label>
+              <select id="cam-format" className="input" value={format} onChange={(e) => setFormat(e.target.value as FilmFormat)}>
+                {Object.entries(formatInfo).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}
+              </select>
+            </div>
+          )}
         </div>
         {known && <p className="footnote">✓ {kindText(known)}로 자동 설정했어요.</p>}
       </div>
@@ -304,16 +314,17 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
 
       <PurchaseFields date={purchasedAt} setDate={setPurchasedAt} price={price} setPrice={setPrice} seller={seller} setSeller={setSeller}
         used={usedSellers} />
+      <SoldFields date={soldAt} setDate={setSoldAt} price={soldPrice} setPrice={setSoldPrice} />
       <AccessoryLinkFields ids={accessoryIds} setIds={setAccessoryIds} bodyPrice={price} />
 
-      <div className="section">
+      {!digital && <div className="section">
         <h2>필름 감기</h2>
         <div className="segmented" role="group" aria-label="필름 감기">
           <button type="button" className={prewind === false ? 'on' : ''} onClick={() => setPrewind(false)}>정순 · 1→끝</button>
           <button type="button" className={prewind === true ? 'on' : ''} onClick={() => setPrewind(true)}>프리와인딩 · 끝→1</button>
         </div>
         <p className="footnote">프리와인딩은 필름을 먼저 끝까지 감아 두고 카운트가 거꾸로 줄어드는 카메라예요. 스캔을 가져올 때 마지막 사진을 1번 컷으로 거꾸로 넣어요.</p>
-      </div>
+      </div>}
 
       {showCatalog && <CatalogPicker onPick={(c) => { apply(c); setShowCatalog(false) }} onClose={() => setShowCatalog(false)} />}
     </Sheet>

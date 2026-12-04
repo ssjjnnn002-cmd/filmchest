@@ -10,6 +10,10 @@ export interface SheetOptions {
   header?: string
   title?: string
   rotatePortrait?: boolean
+  /** 검은 바탕 (기본은 흰 인화지) */
+  dark?: boolean
+  /** 종이 여백 (폭 대비). 화면에 꽉 차게 볼 때는 작게 */
+  marginRatio?: number
 }
 
 const MONO = '"SF Mono", Menlo, Consolas, monospace'
@@ -26,7 +30,7 @@ export async function renderContactSheet(
   const count = images.length
   const stripCount = Math.max(1, Math.ceil(count / per))
   const W = opt.width ?? 4200
-  const margin = W * 0.045
+  const margin = W * (opt.marginRatio ?? 0.045)
   const stripGap = W * 0.018
   const usable = W - margin * 2
   const gapRatio = info.is120 ? 0.09 : 0.055
@@ -43,18 +47,18 @@ export async function renderContactSheet(
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')!
-  ctx.fillStyle = '#F2F0EA'
+  ctx.fillStyle = opt.dark ? '#0D0D0D' : '#FFFFFF'
   ctx.fillRect(0, 0, W, H)
 
   ctx.textBaseline = 'middle'
   if (opt.title) {
-    ctx.fillStyle = '#26221E'
+    ctx.fillStyle = opt.dark ? '#F2F0EA' : '#26221E'
     ctx.font = `700 ${W * 0.022}px ${SANS}`
     ctx.textAlign = 'left'
     ctx.fillText(opt.title, margin, margin + titleH * 0.55)
   }
   if (opt.header) {
-    ctx.fillStyle = '#3A3631'
+    ctx.fillStyle = opt.dark ? '#A8A196' : '#3A3631'
     ctx.font = `500 ${W * 0.012}px ${SANS}`
     ctx.textAlign = 'left'
     ctx.fillText(opt.header, margin, margin + titleH + (headerH - titleH) * 0.45)
@@ -64,7 +68,8 @@ export async function renderContactSheet(
   for (let s = 0; s < stripCount; s++) {
     const y0 = margin + headerH + s * (stripH + stripGap)
     const inStrip = Math.max(1, Math.min(per, count - s * per))
-    const sx = margin - frameGap / 2
+    // 스트립은 여백 안쪽 끝에서 끝까지 (왼쪽·오른쪽·위·아래 여백이 같게)
+    const sx = margin
     const sw = inStrip * (frameW + frameGap)
     ctx.fillStyle = '#1C1A18'
     ctx.fillRect(sx, y0, sw, stripH)
@@ -83,7 +88,7 @@ export async function renderContactSheet(
 
     for (let i = 0; i < inStrip; i++) {
       const n = s * per + i
-      const x = margin + i * (frameW + frameGap)
+      const x = margin + frameGap / 2 + i * (frameW + frameGap)
       const cy = y0 + rebate
       const img = images[n]
       if (img) drawFrame(ctx, img, x, cy, frameW, frameH, opt.rotatePortrait ?? true)

@@ -212,18 +212,27 @@ enum DriveClient {
         var parts = ["name = '\(q(name))'", "trashed = false", folder ? "mimeType = '\(folderMime)'" : "mimeType != '\(folderMime)'"]
         if let parent { parts.append("'\(parent)' in parents") }
         let query = parts.joined(separator: " and ").addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
-        let data = try await call("\(api)?q=\(query)&fields=files(id,modifiedTime)&pageSize=1")
+        let data = try await call("\(api)?q=\(query)&fields=files(id,modifiedTime)&orderBy=createdTime&pageSize=1")
         let files = ((try JSONSerialization.jsonObject(with: data) as? [String: Any])?["files"] as? [[String: Any]]) ?? []
         return files.first?["id"] as? String
     }
 
+    /// '필름함' 폴더: 내 드라이브 맨 위의 것, 여럿이면 가장 먼저 만든 것 (웹·갤럭시와 같은 폴더를 쓰게).
+    /// 예전에 다른 폴더를 쓰고 있었으면 새 폴더 기준으로 처음부터 맞춘다
     static func rootFolder() async throws -> String {
-        var id = try await find(rootName, parent: nil, folder: true)
+        var id = try await find(rootName, parent: "root", folder: true)
+        if id == nil { id = try await find(rootName, parent: nil, folder: true) }
         if id == nil {
-            let d = try await call(api, method: "POST", json: ["name": rootName, "mimeType": folderMime])
+            let d = try await call(api, method: "POST", json: ["name": rootName, "mimeType": folderMime, "parents": ["root"]])
             id = (try JSONSerialization.jsonObject(with: d) as? [String: Any])?["id"] as? String
         }
         guard let id else { throw DriveError.message("드라이브에 폴더를 만들지 못했어요") }
+        let before = UserDefaults.standard.string(forKey: "filmscan.driveRoot")
+        if let before, before != id {
+            for k in ["filmscan.driveFileId", "filmscan.driveModified", "filmscan.drivePulledAt", "filmscan.drivePushedKey", "filmscan.driveRollFolders", "filmscan.driveFrames"] {
+                UserDefaults.standard.removeObject(forKey: k)
+            }
+        }
         UserDefaults.standard.set(id, forKey: "filmscan.driveRoot")
         return id
     }
@@ -253,6 +262,20 @@ enum DriveClient {
         if status == 404 { return false }
         guard (200..<300).contains(status) else { throw DriveError.message("드라이브 요청 실패 (\(status))") }
         return ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["trashed"] as? Bool) != true
+    }
+
+    /// 그 파일이 휴지통이 아니고 parent 폴더 안에 있는지. 인터넷이 안 되면 오류
+    static func alive(_ id: String, in parent: String) async throws -> Bool {
+        var req = URLRequest(url: URL(string: "\(api)/\(id)?fields=trashed,parents")!)
+        req.setValue("Bearer \(try await GoogleAuth.token())", forHTTPHeaderField: "Authorization")
+        let (data, res) = try await URLSession.shared.data(for: req)
+        let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 404 || status == 403 { return false }
+        guard (200..<300).contains(status) else { throw DriveError.message("드라이브 요청 실패 (\(status))") }
+        let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+        if json["trashed"] as? Bool == true { return false }
+        if let parents = json["parents"] as? [String] { return parents.contains(parent) }
+        return true
     }
 
     /// 폴더 안 항목 전부 (id, 이름, 종류)
@@ -334,6 +357,7 @@ enum WebFormat {
                 "batteryAt": ms(c.batteryReplacedAt), "prewind": c.prewind, "purchasedAt": ms(c.purchasedAt), "price": c.price,
                 "seller": c.seller, "createdAt": ms(c.createdAt), "sortOrder": c.sortOrder, "lensesChosen": c.lensesChosen,
                 "lensIds": c.linkedLensIDs.map(id), "deletedAt": ms(c.deletedAt), "updatedAt": ms(c.updatedAt),
+                "digital": c.digital ? true : nil, "soldAt": ms(c.soldAt), "soldPrice": c.soldPrice,
             ])
         }
         let lenses: [[String: Any]] = all(LensItem.self).map { l in
@@ -342,6 +366,7 @@ enum WebFormat {
                 "id": id(l.id), "brand": l.brand, "model": l.model, "mount": l.mount, "zoom": l.zoomLens, "focalMin": l.focalMin,
                 "focalMax": l.focalMax, "apertureOpen": l.apertureOpen, "apertureClose": l.apertureClose, "hasPhoto": l.photo != nil,
                 "purchasedAt": ms(l.purchasedAt), "price": l.price, "seller": l.seller, "tags": l.tags, "createdAt": ms(l.createdAt), "updatedAt": ms(l.updatedAt),
+                "soldAt": ms(l.soldAt), "soldPrice": l.soldPrice,
             ])
         }
         let filters: [[String: Any]] = all(FilterItem.self).map { f in
@@ -443,6 +468,7 @@ enum WebFormat {
             c.createdAt = date(r["createdAt"]) ?? c.createdAt; c.sortOrder = int(r, "sortOrder") ?? c.sortOrder
             c.lensesChosen = r["lensesChosen"] as? Bool ?? false; c.linkedLensIDs = (r["lensIds"] as? [String] ?? []).compactMap(uuid)
             c.deletedAt = date(r["deletedAt"])
+            c.digital = r["digital"] as? Bool ?? false; c.soldAt = date(r["soldAt"]); c.soldPrice = str(r, "soldPrice")
         }
         let lenses = all(LensItem.self)
         for r in rows("lenses") {
@@ -455,6 +481,7 @@ enum WebFormat {
             if let p = photo(r["id"] as? String ?? "") { l.photo = p }
             l.purchasedAt = date(r["purchasedAt"]); l.price = str(r, "price"); l.seller = str(r, "seller")
             l.tags = r["tags"] as? [String] ?? []; l.createdAt = date(r["createdAt"]) ?? l.createdAt
+            l.soldAt = date(r["soldAt"]); l.soldPrice = str(r, "soldPrice")
         }
         let filters = all(FilterItem.self)
         for r in rows("filters") {
@@ -560,12 +587,27 @@ enum DriveSync {
     private static let modifiedKey = "filmscan.driveModified"
     static var lastSync: Date? { UserDefaults.standard.object(forKey: "filmscan.driveLast") as? Date }
 
+    /// 이번 실행에서 '필름함' 폴더에 살아 있는 걸 확인한 파일
+    @MainActor private static var checkedFile: String?
+
+    /// 기록 백업 파일 id. 기억해 둔 파일이 휴지통·다른 폴더에 있으면 '필름함' 폴더의 파일을 다시 찾는다
+    /// (예전 파일에 계속 쓰면 다른 기기와 서로 다른 파일을 보게 된다. 웹·갤럭시와 같음). 바뀌면 처음부터 받아 합친다
+    @MainActor
     private static func fileID(create: Bool) async throws -> String? {
-        if let id = UserDefaults.standard.string(forKey: fileKey) { return id }
+        let cached = UserDefaults.standard.string(forKey: fileKey)
+        if let cached, cached == checkedFile { return cached }
         let root = try await DriveClient.rootFolder()
+        if let cached, (try? await DriveClient.alive(cached, in: root)) ?? true { checkedFile = cached; return cached }
         var id = try await DriveClient.find(fileName, parent: root, folder: false)
         if id == nil, create { id = try await DriveClient.createFile(fileName, parent: root, mime: "application/json") }
-        if let id { UserDefaults.standard.set(id, forKey: fileKey) }
+        if id != cached {
+            UserDefaults.standard.set(id, forKey: fileKey)
+            UserDefaults.standard.removeObject(forKey: modifiedKey)
+            UserDefaults.standard.removeObject(forKey: pulledKey)
+            // '올렸음' 표시는 예전 파일 기준이라 지운다: 이 기기 기록도 새 파일에 다시 올라가게
+            UserDefaults.standard.removeObject(forKey: pushedKey)
+        }
+        checkedFile = id
         return id
     }
 

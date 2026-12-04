@@ -28,11 +28,13 @@ enum DataBackup {
         var batteryType: String?; var batteryReplacedAt: Date?; var prewind: Bool?; var createdAt: Date; var sortOrder: Int
         var purchasedAt: Date?; var price, seller: String?; var lensesChosen: Bool; var linkedLensIDs: [UUID]
         var accessoryIDs: [UUID]?
+        var digital: Bool?; var soldAt: Date?; var soldPrice: String?
     }
     struct Lens: Codable {
         var id: UUID; var brand, model, mount: String; var photo: Data?; var createdAt: Date
         var purchasedAt: Date?; var price, seller: String?; var tags: [String]
         var zoomLens: Bool; var focalMin, focalMax: Int; var apertureOpen, apertureClose: String
+        var soldAt: Date?; var soldPrice: String?
     }
     struct Filter: Codable {
         var id: UUID; var name, diameter: String; var photo: Data?; var purchasedAt: Date?
@@ -69,12 +71,14 @@ enum DataBackup {
                 photoOffsetY: $0.photoOffsetY, tags: $0.tags, accessories: $0.accessories, bodyStyleRaw: $0.bodyStyleRaw,
                 bodyStyleManual: $0.bodyStyleManual, batteryType: $0.batteryType, batteryReplacedAt: $0.batteryReplacedAt,
                 prewind: $0.prewind, createdAt: $0.createdAt, sortOrder: $0.sortOrder, purchasedAt: $0.purchasedAt,
-                price: $0.price, seller: $0.seller, lensesChosen: $0.lensesChosen, linkedLensIDs: $0.linkedLensIDs, accessoryIDs: $0.accessoryIDs)
+                price: $0.price, seller: $0.seller, lensesChosen: $0.lensesChosen, linkedLensIDs: $0.linkedLensIDs, accessoryIDs: $0.accessoryIDs,
+                digital: $0.digital, soldAt: $0.soldAt, soldPrice: $0.soldPrice)
         }
         f.lenses = all(LensItem.self).map {
             Lens(id: $0.id, brand: $0.brand, model: $0.model, mount: $0.mount, photo: $0.photo, createdAt: $0.createdAt,
                  purchasedAt: $0.purchasedAt, price: $0.price, seller: $0.seller, tags: $0.tags, zoomLens: $0.zoomLens,
-                 focalMin: $0.focalMin, focalMax: $0.focalMax, apertureOpen: $0.apertureOpen, apertureClose: $0.apertureClose)
+                 focalMin: $0.focalMin, focalMax: $0.focalMax, apertureOpen: $0.apertureOpen, apertureClose: $0.apertureClose,
+                 soldAt: $0.soldAt, soldPrice: $0.soldPrice)
         }
         f.filters = all(FilterItem.self).map {
             Filter(id: $0.id, name: $0.name, diameter: $0.diameter, photo: $0.photo, purchasedAt: $0.purchasedAt,
@@ -131,12 +135,14 @@ enum DataBackup {
             t.purchasedAt = c.purchasedAt; t.price = c.price; t.seller = c.seller; t.lensesChosen = c.lensesChosen
             t.linkedLensIDs = c.linkedLensIDs; t.deletedAt = nil
             if let ids = c.accessoryIDs { t.accessoryIDs = ids }
+            t.digital = c.digital ?? false; t.soldAt = c.soldAt; t.soldPrice = c.soldPrice
         }
         for l in f.lenses {
             let t = find(lenses, { let x = LensItem(brand: l.brand, model: l.model, mount: l.mount); x.id = l.id; return x }) { $0.id == l.id }
             t.brand = l.brand; t.model = l.model; t.mount = l.mount; if let p = l.photo { t.photo = p }; t.createdAt = l.createdAt
             t.purchasedAt = l.purchasedAt; t.price = l.price; t.seller = l.seller; t.tags = l.tags; t.zoomLens = l.zoomLens
             t.focalMin = l.focalMin; t.focalMax = l.focalMax; t.apertureOpen = l.apertureOpen; t.apertureClose = l.apertureClose
+            t.soldAt = l.soldAt; t.soldPrice = l.soldPrice
         }
         let filters = all(FilterItem.self)
         for x in f.filters {
