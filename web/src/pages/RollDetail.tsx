@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, deleteRoll } from '../db'
 import { useNav } from '../App'
-import { expiredSince, expiryLine, formatInfo, weatherText, type Camera, type FilmFormat, type LocationSegment, type MeterShot, type Roll, type ShootingDay } from '../core/types'
+import { cameraAt, cameraHistoryText, expiredSince, expiryLine, formatInfo, weatherText, type Camera, type FilmFormat, type LocationSegment, type MeterShot, type Roll, type ShootingDay } from '../core/types'
 import { exposureText, meterFrameTitle, meterProgress, meterShotsByOrder, shotRowMeta } from '../core/meter'
 import { ManualRecord, RollShotEdit } from './ManualRecord'
 import { features } from '../core/features'
@@ -50,6 +50,7 @@ export function RollDetail({ id }: { id: string }) {
   const [recording, setRecording] = useState(false)
   const [moreMenu, setMoreMenu] = useState(false)
   const [pickCamera, setPickCamera] = useState(false)
+  const [reverting, setReverting] = useState(false)
   const [pickFilm, setPickFilm] = useState(false)
   const [askFilm, setAskFilm] = useState(false)
   const [shotEdit, setShotEdit] = useState<number>()
@@ -118,6 +119,7 @@ export function RollDetail({ id }: { id: string }) {
           <StatusBadge status={roll.status} />
           <h2 style={{ fontSize: 22, fontWeight: 700 }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ISO ${roll.shotISO}` : ''}</h2>
           <span>{cameraName(camera, roll)}</span>
+          {cameraHistoryText(roll) && <span className="sub">{cameraHistoryText(roll)}</span>}
           {(lens || camera?.fixedLens || roll.cameraFixedLens) && (
             <span className="sub">
               {lens ? `${lens.brand} ${lens.model}` : camera?.fixedLens || roll.cameraFixedLens}
@@ -250,11 +252,11 @@ export function RollDetail({ id }: { id: string }) {
         </div></div>
       </div>
 
-      {roll.status !== 'atLab' && (
+      {(
         <div className="section">
         <div className="group">
           {roll.status === 'loaded' && <button className="row accent" onClick={() => setDropOff(true)}>촬영 끝내기</button>}
-          {roll.status === 'finished' && <button className="row accent" onClick={() => db.rolls.update(id, { status: 'loaded' })}>다시 촬영 중으로</button>}
+          {roll.status !== 'loaded' && <button className="row accent" onClick={() => setReverting(true)}><Icon name="undo" /> 촬영 중으로 되돌리기</button>}
           {roll.status === 'imported' && <ScanButton rollId={id} label="다시 불러오기" row />}
           {roll.status === 'imported' && <button className="row accent" onClick={() => { void syncPhotoMeta(id, nav.toast) }}>사진 날짜·위치 다시 맞추기</button>}
         </div>
@@ -266,6 +268,7 @@ export function RollDetail({ id }: { id: string }) {
           onCancel={() => setAskFilm(false)} onConfirm={() => { setAskFilm(false); nav.loadFilm(roll.cameraId) }} />
       )}
       {pickFilm && <RollFilmPick roll={roll} format={rollCameraFormat(camera, roll)} onClose={() => setPickFilm(false)} />}
+      {reverting && <RollRevert roll={roll} onClose={() => setReverting(false)} />}
       {pickCamera && <RollCameraPick roll={roll} onClose={() => setPickCamera(false)} />}
       {recording && <ManualRecord roll={roll} onClose={() => setRecording(false)} />}
       {shotEdit !== undefined && <RollShotEdit roll={roll} pos={shotEdit} onClose={() => setShotEdit(undefined)} onToast={nav.toast} />}
@@ -368,6 +371,78 @@ function RollFilmPick({ roll, format, onClose }: { roll: Roll; format: FilmForma
         footer={(roll.frameCount ?? 0) > 0 && <p className="footnote">저장한 사진의 필름 정보도 함께 바꿔요. 휴대폰 갤러리에 이미 저장한 사진은 '갤러리에 저장'을 다시 눌러 주세요.</p>} />
       {custom && <CustomFilmEdit row={custom === 'new' ? undefined : customRows.find((r) => r.id === custom)}
         onClose={(saved) => { setCustom(undefined); if (saved !== undefined) setFilmId(saved || undefined) }} />}
+    </Sheet>
+  )
+}
+
+/** 촬영 완료·현상 맡김·완료한 롤을 다시 촬영 중으로 (아이폰 RollRevertSheet와 같음).
+ *  다른 카메라로 옮겨 이어 찍으면 몇 번 컷부터인지 남긴다 (A 카메라에서 찍다 빼서 B 카메라에 넣은 경우) */
+function RollRevert({ roll, onClose }: { roll: Roll; onClose: () => void }) {
+  const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((c) => !c.deletedAt).toArray(), []) ?? []
+  const loaded = useLiveQuery(async () => (await db.rolls.where('status').equals('loaded').toArray()).filter((r) => !r.deletedAt && r.id !== roll.id), [roll.id]) ?? []
+  const frameCount = useLiveQuery(() => db.frames.where('rollId').equals(roll.id).count(), [roll.id]) ?? 0
+  const lens = useLiveQuery(() => (roll.lensId ? db.lenses.get(roll.lensId) : undefined), [roll.lensId])
+  const next = Math.max(0, ...(roll.meterShots ?? []).map((s) => s.pos), frameCount, roll.frameCount ?? 0) + 1
+  const [cameraId, setCameraId] = useState(roll.cameraId)
+  const [start, setStart] = useState(next)
+  useEffect(() => { setStart(next) }, [next])
+  const moving = !!cameraId && cameraId !== roll.cameraId
+  const revert = async () => {
+    const c = cameras.find((x) => x.id === cameraId)
+    const patch: Partial<Roll> = { status: 'loaded', finishedAt: undefined, droppedAt: undefined }
+    if (c) {
+      // 그 카메라에 다른 필름이 들어 있으면 그 롤은 촬영 완료로
+      for (const other of loaded.filter((r) => r.cameraId === c.id)) await db.rolls.update(other.id, { status: 'finished', finishedAt: Date.now() })
+      if (c.id !== roll.cameraId) {
+        let changes = roll.cameraChanges ?? []
+        if (start > 1) {
+          const before = cameraAt(roll, start - 1)
+          changes = [...changes.filter((x) => x.startFrame < start), {
+            id: crypto.randomUUID(), startFrame: start, cameraId: c.id, cameraBrand: c.brand, cameraModel: c.model,
+            fromCameraId: before.cameraId, fromCameraBrand: before.brand ?? '', fromCameraModel: before.model ?? '',
+          }].sort((a, b) => a.startFrame - b.startFrame)
+        } else changes = []
+        // 렌즈가 안 맞으면 이 카메라로 찍는 컷부터 렌즈 기록을 비운다
+        const fits = !c.fixedLens && !!lens && (lens.mount ?? '').toLowerCase() === (c.mount ?? '').toLowerCase()
+        Object.assign(patch, {
+          cameraId: c.id, cameraBrand: c.brand, cameraModel: c.model, cameraFormat: c.format, cameraFixedLens: c.fixedLens, cameraChanges: changes,
+          ...(fits ? {} : { lensChanges: (roll.lensChanges ?? []).filter((x) => x.startFrame < start), ...(start <= 1 ? { lensId: undefined } : {}) }),
+        })
+      }
+    }
+    await db.rolls.update(roll.id, patch)
+    onClose()
+  }
+  return (
+    <Sheet title="촬영 중으로 되돌리기" onClose={onClose} right={<button className="btn ghost" onClick={() => { void revert() }}><b>되돌리기</b></button>}>
+      <div className="section">
+        <h2>이어서 찍을 카메라</h2>
+        <div className="group">
+          {cameras.map((c) => {
+            const other = loaded.find((r) => r.cameraId === c.id)
+            return (
+              <button key={c.id} className="row" onClick={() => setCameraId(c.id)}>
+                <span style={{ width: 56, flex: 'none' }}><CameraCover camera={c} height={40} /></span>
+                <span className="grow">{c.brand} {c.model}{other && <span className="sub">지금 든 {rollFilmName(other)}은 촬영 완료로 옮겨요</span>}</span>
+                {c.id === cameraId && <span style={{ color: 'var(--safelight)' }}>✓</span>}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {moving && (
+        <div className="section">
+          <div className="group">
+            <div className="row static">
+              <span className="grow">이 카메라로 찍는 컷</span>
+              <button className="btn ghost small" aria-label="하나 빼기" disabled={start <= 1} onClick={() => setStart((n) => Math.max(1, n - 1))}>−</button>
+              <span className="value" style={{ minWidth: 56, textAlign: 'center' }}>{start}번부터</span>
+              <button className="btn ghost small" aria-label="하나 더하기" onClick={() => setStart((n) => Math.min(99, n + 1))}>+</button>
+            </div>
+          </div>
+          <p className="footnote">{start <= 1 ? '1번부터면 롤 카메라를 바꿔요.' : `${start - 1}번까지는 ${cameraAt(roll, start - 1).model ?? ''}로 남아요.`}</p>
+        </div>
+      )}
     </Sheet>
   )
 }

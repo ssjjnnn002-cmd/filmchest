@@ -205,6 +205,18 @@ export interface LensChange {
   lensId: string
 }
 
+/** 카메라를 옮겨 이어 찍기: startFrame번 컷부터 이 카메라. from…은 그 전까지 쓰던 카메라 (A에서 찍다 빼서 B에 넣은 경우) */
+export interface CameraChange {
+  id: string
+  startFrame: number
+  cameraId?: string
+  cameraBrand: string
+  cameraModel: string
+  fromCameraId?: string
+  fromCameraBrand: string
+  fromCameraModel: string
+}
+
 export interface Roll {
   id: string
   cameraId?: string
@@ -217,6 +229,8 @@ export interface Roll {
   lensId?: string
   /** 중간에 바꿔 낀 렌즈들 */
   lensChanges?: LensChange[]
+  /** 중간에 다른 카메라로 옮겨 이어 찍은 기록. 지금 카메라는 cameraId */
+  cameraChanges?: CameraChange[]
   /** 노출계로 남긴 컷별 기록 (필름 칸 번호 기준) */
   meterShots?: MeterShot[]
   /** 이 롤을 거꾸로 세며 찍었는지 */
@@ -332,6 +346,24 @@ export const uid = () => crypto.randomUUID()
 export function lensIdAt(roll: Roll, frame: number): string | undefined {
   const change = [...(roll.lensChanges ?? [])].sort((a, b) => b.startFrame - a.startFrame).find((c) => c.startFrame <= frame)
   return change?.lensId ?? roll.lensId
+}
+
+/** n번 컷을 찍은 카메라 (옮긴 기록이 없으면 롤 카메라) */
+export function cameraAt(roll: Roll, frame: number): { cameraId?: string; brand?: string; model?: string } {
+  const list = [...(roll.cameraChanges ?? [])].sort((a, b) => a.startFrame - b.startFrame)
+  const hit = [...list].reverse().find((c) => c.startFrame <= frame)
+  if (hit) return { cameraId: hit.cameraId, brand: hit.cameraBrand, model: hit.cameraModel }
+  if (list[0]) return { cameraId: list[0].fromCameraId, brand: list[0].fromCameraBrand, model: list[0].fromCameraModel }
+  return { cameraId: roll.cameraId, brand: roll.cameraBrand, model: roll.cameraModel }
+}
+
+/** 카메라를 옮겨 이어 찍었으면 "1–14번 X-700 · 15번부터 FM2" (아이폰과 같음) */
+export function cameraHistoryText(roll: Roll): string | undefined {
+  const list = [...(roll.cameraChanges ?? [])].sort((a, b) => a.startFrame - b.startFrame)
+  if (!list.length) return undefined
+  const parts = [`1–${list[0].startFrame - 1}번 ${list[0].fromCameraModel}`]
+  list.forEach((c, i) => parts.push(i + 1 < list.length ? `${c.startFrame}–${list[i + 1].startFrame - 1}번 ${c.cameraModel}` : `${c.startFrame}번부터 ${c.cameraModel}`))
+  return parts.join(' · ')
 }
 
 /** 노출계로 남긴 한 컷. pos는 필름 칸 번호, order는 찍은 순서 */

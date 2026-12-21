@@ -15,6 +15,7 @@ struct SettingsView: View {
     @State private var confirmWipe = false
     /// 개발자 모드: 관리자 코드를 넣으면 아직 모두에게 열지 않은 기능(노출계)이 열린다 (웹과 같음)
     @AppStorage("devMode") private var devMode = false
+    @State private var confirmSampleReset = false
     @State private var askDevCode = false
     @State private var confirmDevOff = false
     @State private var devCode = ""
@@ -133,6 +134,14 @@ struct SettingsView: View {
                     if devMode {
                         NavigationLink("노출계 시험") { MeterLabView() }
                     }
+                    // 샘플 기록: 진짜 기록과 따로 둔 시험용 롤·사진 (켜고 끄면 처음 화면부터 다시 열린다)
+                    if devMode || Store.isSample {
+                        Toggle("샘플 기록", isOn: Binding(get: { Store.isSample }, set: { Store.setSample($0) }))
+                            .tint(Theme.safelight)
+                    }
+                    if Store.isSample {
+                        Button("샘플 처음대로") { confirmSampleReset = true }
+                    }
                 } header: {
                     Text("정보")
                 }
@@ -187,12 +196,18 @@ struct SettingsView: View {
                 SecureField("관리자 코드", text: $devCode).keyboardType(.numberPad)
                 Button("취소", role: .cancel) {}
                 Button("켜기") {
-                    if devCode.trimmingCharacters(in: .whitespaces) == "3372" { devMode = true } else { devWrong = true }
+                    if devCode.trimmingCharacters(in: .whitespaces) == "125499" { devMode = true } else { devWrong = true }
                 }
             }
             .alert("코드가 맞지 않아요.", isPresented: $devWrong) { Button("확인", role: .cancel) {} }
+            .confirmationDialog("샘플 기록을 처음 상태로 되돌릴까요? 진짜 기록은 그대로예요.", isPresented: $confirmSampleReset, titleVisibility: .visible) {
+                Button("처음대로", role: .destructive) { Task { await SampleSeed.reset(context) } }
+            }
             .confirmationDialog("개발자 모드를 끌까요?", isPresented: $confirmDevOff, titleVisibility: .visible) {
-                Button("끄기", role: .destructive) { devMode = false }
+                Button("끄기", role: .destructive) {
+                    devMode = false
+                    Store.setSample(false)
+                }
             }
             .alert("복구", isPresented: Binding(get: { note != nil }, set: { if !$0 { note = nil } })) {
                 Button("확인", role: .cancel) { note = nil }

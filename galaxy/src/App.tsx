@@ -34,6 +34,7 @@ import { isZipFile } from './core/zip'
 import { takeIncoming, onIncoming } from './incoming'
 import { Intro } from './Intro'
 import { WebToolsHost } from './webTools'
+import { SampleBadge, useSample } from './DevMode'
 
 export type Tab = 'library' | 'shooting' | 'pending' | 'rolls'
 type Screen = { type: 'camera'; id: string } | { type: 'roll'; id: string }
@@ -84,6 +85,18 @@ export function App() {
   const scrollSaved = useRef(new Map<string, number>()).current
   const toTop = useRef(new Set<() => void>()).current
   const [stacks, setStacks] = useState<Record<Tab, Screen[]>>({ library: [], shooting: [], pending: [], rolls: [] })
+  // 개발자 모드 샘플 기록: 켜고 끄면 처음 화면으로, 비어 있으면 채운다
+  const sample = useSample()
+  const insetsTop = useSafeAreaInsets().top
+  const sampleWas = useRef(sample)
+  useEffect(() => {
+    if (sample) void import('./sampleSeed').then((m) => m.seedSampleIfEmpty()).catch(() => {})
+    if (sampleWas.current === sample) return
+    sampleWas.current = sample
+    setStacks({ library: [], shooting: [], pending: [], rolls: [] })
+    setTabState('library')
+    trail.current = [{ tab: 'library', stacks: { library: [], shooting: [], pending: [], rolls: [] } }]
+  }, [sample])
   const [loadFilmFor, setLoadFilmFor] = useState<{ cameraId?: string } | null>(null)
   const [importReq, setImportReq] = useState<{ files: PickedFile[]; rollId?: string } | null>(null)
   const [zipQueue, setZipQueue] = useState<ZipJob[]>([])
@@ -319,6 +332,7 @@ export function App() {
       )}
       </OverlayBoundary>
       <WebToolsHost />
+      <SampleBadge top={insetsTop} />
       {toastNode}
       <WorkBanner />
       {intro && <Intro onDone={() => setIntro(false)} />}

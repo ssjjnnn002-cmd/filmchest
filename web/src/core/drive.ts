@@ -8,6 +8,7 @@ import { FOLDER, aliveIn, rootFolderId, createFile, downloadUrl, ensureFolder, f
 import { rotatedBlob } from './importer'
 import { repairThumbs, restorePhotos } from './restore'
 import { readFilmchestMark } from './exif'
+import { isSampleMode } from './sampleMode'
 import { rollTitle } from '../ui/common'
 import { notifyBackup } from './backupNudge'
 
@@ -102,6 +103,8 @@ function signInForRefresh() {
 
 /** 오래 쓰는 허가가 있으면 창 없이 받는다. 없으면 창을 띄우므로 버튼을 누를 때 불러야 팝업이 막히지 않는다 */
 export async function driveToken(prompt = ''): Promise<string> {
+  // 샘플 기록을 보는 동안은 드라이브와 주고받지 않는다
+  if (isSampleMode()) throw new Error('샘플 기록에서는 드라이브를 쓰지 않아요')
   if (token && token.until > Date.now() + 60_000) return token.value
   const renewed = await renew()
   if (renewed) return renewed
@@ -353,7 +356,7 @@ export function driveDue() {
 /** 연결해 둔 구글 허가가 살아 있는 동안(최대 1시간) 창 없이 맞춘다.
  *  로그인 창은 사용자가 버튼을 누를 때만 연다 (자동으로 열면 브라우저가 팝업 차단을 묻는다). */
 export function startDriveAutoBackup() {
-  if (!driveAvailable) return
+  if (!driveAvailable || isSampleMode()) return
   // 구글 로그인 도구를 미리 받아 둔다: 버튼을 누른 순간 바로 창을 열어야 팝업으로 막히지 않는다
   if (driveConnected()) void loadScript().catch(() => {})
   const live = () => driveConnected() && hasDriveToken()

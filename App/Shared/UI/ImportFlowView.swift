@@ -87,6 +87,7 @@ struct ImportFlowView: View {
         .overlay {
             if let darkroom {
                 DarkroomSaveView(frames: darkroomFrames, progress: darkroom) {
+                    if let preview { RollImporter.discard(preview) }
                     if let roll, savedCount != nil { onFinish(roll) }
                     withAnimation(.easeOut(duration: 0.3)) { self.darkroom = nil }
                 }
@@ -360,7 +361,7 @@ struct ImportFlowView: View {
         darkroomFrames = (reversed ? set.reversedOrder() : set).frames.map(\.fileURL)
         withAnimation(.easeIn(duration: 0.35)) { darkroom = room }
         do {
-            let outcome = try await RollImporter.save(preview: preview, using: set, snapshot: snapshot, reversed: reversed, meterOffset: meterOffset) { done, total in
+            let outcome = try await RollImporter.save(preview: preview, using: set, snapshot: snapshot, reversed: reversed, meterOffset: meterOffset, keepWorkingFiles: true) { done, total in
                 Task { @MainActor in progress = (done, total); room.done = done; room.total = total }
             }
             roll.apply(outcome)

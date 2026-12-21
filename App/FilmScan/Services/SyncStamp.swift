@@ -94,7 +94,8 @@ enum SyncStamp {
             for m in ctx.insertedModelsArray { stamp(m, now) }
             for m in ctx.changedModelsArray { stamp(m, now) }
             let gone = ctx.deletedModelsArray.compactMap(key)
-            if !gone.isEmpty {
+            // 샘플 기록에서 지운 것은 진짜 기록의 지움 표시에 남기지 않는다
+            if !gone.isEmpty, !Store.isSample {
                 var t = tombs
                 for g in gone { t = adding(t, g.table, g.id, at: ms(now)) }
                 tombs = t

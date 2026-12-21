@@ -1,9 +1,11 @@
 // 기기 파일 (웹의 Blob·OPFS 자리). 카메라 사진, 스캔 원본, 썸네일을 앱 문서 폴더에 둔다.
 import { Directory, File, Paths } from 'expo-file-system'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { isSampleMode } from './store'
 
+/** 샘플 기록(개발자 모드)의 사진은 'sample/' 아래 따로 둔다 */
 export function folder(name: string) {
-  const dir = new Directory(Paths.document, name)
+  const dir = isSampleMode() ? new Directory(Paths.document, 'sample', name) : new Directory(Paths.document, name)
   if (!dir.exists) dir.create({ intermediates: true })
   return dir
 }

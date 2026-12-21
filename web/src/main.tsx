@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { startDriveAutoBackup } from './core/drive'
 import { startFolderAutoBackup } from './core/folderBackup'
+import { isSampleMode } from './core/sampleMode'
 import { liveQuery } from 'dexie'
 import { App } from './App'
 import { db } from './db'
@@ -79,6 +80,14 @@ await db.customFilms.toArray().then(setCustomFilms).catch(() => {})
 
 startDriveAutoBackup()
 startFolderAutoBackup()
+// 개발자 모드 샘플 기록: 비어 있으면 채우고, 화면 위에 '샘플' 표시
+if (isSampleMode()) {
+  void import('./sampleSeed').then((m) => m.seedSampleIfEmpty()).catch(() => {})
+  const badge = document.createElement('div')
+  badge.className = 'sample-badge'
+  badge.textContent = '샘플'
+  document.body.appendChild(badge)
+}
 // 예전 불러오기로 둘이 된 장비·롤(대소문자만 다른 id)을 하나로 합친다
 void import('./core/backupMerge').then(async (m) => m.dedupeCaseIds((await import('./db')).db as unknown as Parameters<typeof m.dedupeCaseIds>[0])).catch(() => {})
 

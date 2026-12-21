@@ -45,8 +45,19 @@ struct RollSnapshot: Sendable {
         }
     }
 
+    /// 카메라를 옮겨 이어 찍은 롤: (시작 컷, 카메라). 비어 있으면 camera 하나
+    var cameraSteps: [CameraStep] = []
+    func camera(at frame: Int) -> Camera? {
+        cameraSteps.sorted { $0.startFrame > $1.startFrame }.first { $0.startFrame <= frame }?.camera ?? camera
+    }
+
     func lens(at frame: Int, offset: Int) -> Lens? { shots[frame - offset]?.lens ?? lens(at: frame) }
     func iso(at frame: Int, offset: Int) -> Int? { shots[frame - offset]?.iso ?? roll.shotISO }
+}
+
+struct CameraStep: Sendable {
+    let startFrame: Int
+    let camera: Camera
 }
 
 struct LensStep: Sendable {
@@ -122,7 +133,8 @@ enum RollImporter {
     /// 메타데이터를 기록하고 사진 앱에 순서대로 저장한다.
     /// reversed: 프리와인딩 롤. 마지막 파일을 1번 컷으로 거꾸로 저장한다
     static func save(preview: ScanPreview, using set: ScanSet? = nil, snapshot: RollSnapshot, reversed: Bool = false,
-                     meterOffset: Int = 0, progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ImportOutcome {
+                     meterOffset: Int = 0, keepWorkingFiles: Bool = false,
+                     progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ImportOutcome {
         try await PhotoLibrary.requestAccess()
         let base = set ?? preview.result.primary
         let frames = (reversed ? base.reversedOrder() : base).frames
@@ -137,7 +149,7 @@ enum RollImporter {
             try Task.checkCancellation()
             let date: Date? = snapshot.dateUnknown ? nil : info.date
             let meta = FrameMetadata(frame: frame.index, frameCount: frames.count, date: date, timeZone: info.timeZone,
-                                     location: info.location, camera: snapshot.camera, lens: snapshot.lens(at: frame.index, offset: meterOffset),
+                                     location: info.location, camera: snapshot.camera(at: frame.index - meterOffset), lens: snapshot.lens(at: frame.index, offset: meterOffset),
                                      film: snapshot.film, shotISO: snapshot.iso(at: frame.index, offset: meterOffset),
                                      labName: snapshot.roll.labName, scannerName: scannerName,
                                      rollID: snapshot.roll.id, exposure: snapshot.exposures[frame.index - meterOffset])
@@ -161,7 +173,8 @@ enum RollImporter {
             try? FileManager.default.removeItem(at: out)
             progress(frame.index, frames.count)
         }
-        try? FileManager.default.removeItem(at: preview.result.workingDirectory)
+        // 암실 효과가 스캔 파일을 보여 주는 동안은 남겨 두고, 부른 쪽이 discard로 지운다
+        if !keepWorkingFiles { try? FileManager.default.removeItem(at: preview.result.workingDirectory) }
         return ImportOutcome(frames: imported, albumIdentifier: album?.localIdentifier, scannerName: scannerName)
     }
 
@@ -220,6 +233,16 @@ extension RollItem {
                                 albumTitle: albumTitle, cameraAlbumTitle: cameraName,
                                 existingAlbumID: albumIdentifier, exposures: notes)
         snap.shots = shotInfo
+        // 카메라를 옮겨 이어 찍었으면 컷마다 그때 카메라
+        let changes = cameraChanges.sorted { $0.startFrame < $1.startFrame }
+        if let first = changes.first {
+            let cams = (try? modelContext?.fetch(FetchDescriptor<CameraItem>())) ?? []
+            func core(_ id: UUID?, _ brand: String, _ model: String) -> Camera {
+                cams.first { $0.id == id }?.core ?? Camera(brand: brand, model: model, format: format)
+            }
+            snap.cameraSteps = [CameraStep(startFrame: 1, camera: core(first.fromCameraID, first.fromBrand, first.fromModel))]
+                + changes.map { CameraStep(startFrame: $0.startFrame, camera: core($0.cameraID, $0.brand, $0.model)) }
+        }
         return snap
     }
 
@@ -289,7 +312,7 @@ extension RollImporter {
         guard frame.index >= 1, frame.index <= timeline.count else { return nil }
         let info = timeline[frame.index - 1]
         return FrameMetadata(frame: frame.index, frameCount: count, date: snapshot.dateUnknown ? nil : info.date, timeZone: info.timeZone,
-                             location: info.location, camera: snapshot.camera, lens: snapshot.lens(at: frame.index, offset: roll.meterOffset),
+                             location: info.location, camera: snapshot.camera(at: frame.index - roll.meterOffset), lens: snapshot.lens(at: frame.index, offset: roll.meterOffset),
                              film: snapshot.film, shotISO: snapshot.iso(at: frame.index, offset: roll.meterOffset),
                              labName: snapshot.roll.labName, scannerName: roll.scannerName,
                              rollID: snapshot.roll.id, exposure: snapshot.exposures[frame.index - roll.meterOffset])

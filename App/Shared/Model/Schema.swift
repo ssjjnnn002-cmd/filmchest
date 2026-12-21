@@ -232,6 +232,8 @@ final class RollItem {
     var locations: [LocationSegment] = []
     /// 롤 중간에 바꿔 낀 렌즈 (startFrame번 컷부터). 처음 렌즈는 lens
     var lensChanges: [LensChange] = []
+    /// 롤 중간에 다른 카메라로 옮겨 이어 찍은 기록 (startFrame번 컷부터). 지금 카메라는 camera
+    var cameraChanges: [CameraChange] = []
     /// 노출계로 남긴 컷별 기록 (필름 칸 번호 기준)
     var meterShots: [MeterShot] = []
     /// 노출계에서 이 롤을 거꾸로 세며 찍었는지
@@ -538,6 +540,40 @@ extension CameraItem {
 
 
 /// 롤 중간에 렌즈를 바꿔 낀 기록
+/// 카메라를 옮겨 이어 찍기: startFrame번 컷부터 이 카메라. from은 그 전까지 쓰던 카메라
+struct CameraChange: Codable, Hashable, Identifiable, Sendable {
+    var id: UUID = UUID()
+    var startFrame: Int
+    var cameraID: UUID?
+    var brand: String
+    var model: String
+    var fromCameraID: UUID?
+    var fromBrand: String
+    var fromModel: String
+}
+
+extension RollItem {
+    /// n번 컷을 찍은 카메라 이름 (브랜드, 모델). 옮긴 기록이 없으면 롤 카메라
+    func cameraName(at frame: Int) -> (brand: String, model: String, id: UUID?) {
+        let sorted = cameraChanges.sorted { $0.startFrame < $1.startFrame }
+        if let c = sorted.last(where: { $0.startFrame <= frame }) { return (c.brand, c.model, c.cameraID) }
+        if let first = sorted.first { return (first.fromBrand, first.fromModel, first.fromCameraID) }
+        return (camera?.brand ?? recordedCameraBrand, camera?.model ?? recordedCameraModel, camera?.id)
+    }
+
+    /// 카메라를 옮겨 이어 찍었으면 "1–14번 X-700 · 15번부터 FM2"
+    var cameraHistoryText: String? {
+        let sorted = cameraChanges.sorted { $0.startFrame < $1.startFrame }
+        guard let first = sorted.first else { return nil }
+        var parts = ["1–\(first.startFrame - 1)번 \(first.fromModel)"]
+        for (i, c) in sorted.enumerated() {
+            if i + 1 < sorted.count { parts.append("\(c.startFrame)–\(sorted[i + 1].startFrame - 1)번 \(c.model)") }
+            else { parts.append("\(c.startFrame)번부터 \(c.model)") }
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
 struct LensChange: Codable, Hashable, Identifiable, Sendable {
     var id: UUID = UUID()
     var startFrame: Int

@@ -48,6 +48,7 @@ struct RollDetailView: View {
     @State private var confirmDelete = false
     @State private var recording = false
     @State private var pickingCamera = false
+    @State private var reverting = false
     @State private var pickingFilm = false
     @State private var askFilmChange = false
     @State private var editingLab = false
@@ -278,9 +279,7 @@ struct RollDetailView: View {
                 }
             }
 
-            if roll.status != .atLab {
-                Section { statusActions }
-            }
+            Section { statusActions }
         }
         .scrollContentBackground(.hidden)
         // 촬영일·장소를 바꾸면 사진 앱에 저장한 사진의 날짜·위치도 따라 바꾼다
@@ -330,6 +329,7 @@ struct RollDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $reverting) { RollRevertSheet(roll: roll) }
         .sheet(isPresented: $pickingCamera) {
             RollCameraPicker(roll: roll) { changed in
                 // 사진 앱에 저장한 사진도 새 카메라 정보로 다시 쓴다
@@ -472,6 +472,9 @@ struct RollDetailView: View {
                     StatusBadge(status: roll.status)
                     Text(roll.filmName + (roll.shotISO.map { " @ ISO \($0)" } ?? "")).font(.title3.bold())
                     Text(roll.cameraName).font(.subheadline)
+                    if let history = roll.cameraHistoryText {
+                        Text(history).font(.caption).foregroundStyle(.secondary)
+                    }
                     if let lens = roll.lens?.displayName ?? roll.fixedLensLabel {
                         Text(lens).font(.caption).foregroundStyle(.secondary)
                     }
@@ -514,10 +517,11 @@ struct RollDetailView: View {
         case .loaded:
             Button("촬영 끝내기") { showDropOff = true }
         case .finished:
-            Button("다시 촬영 중으로", systemImage: "arrow.uturn.backward") { roll.status = .loaded }
+            Button("촬영 중으로 되돌리기", systemImage: "arrow.uturn.backward") { reverting = true }
         case .atLab:
-            EmptyView()
+            Button("촬영 중으로 되돌리기", systemImage: "arrow.uturn.backward") { reverting = true }
         case .imported:
+            Button("촬영 중으로 되돌리기", systemImage: "arrow.uturn.backward") { reverting = true }
             Button("다시 불러오기", systemImage: "arrow.clockwise") { router.pickZip(for: roll) }
             if (roll.frames ?? []).contains(where: { $0.assetIdentifier != nil }) {
                 Button("사진 앱 날짜·위치 다시 맞추기", systemImage: "arrow.triangle.2.circlepath") { refreshPhotoInfo(manual: true) }
@@ -707,6 +711,103 @@ struct RollShotsView: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+}
+
+/// 촬영 완료·현상 맡김·완료한 롤을 다시 촬영 중으로. 다른 카메라로 옮겨 이어 찍으면 몇 번 컷부터인지 남긴다
+/// (A 카메라에서 찍다 빼서 B 카메라에 넣고 이어 찍는 경우)
+struct RollRevertSheet: View {
+    @Bindable var roll: RollItem
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \CameraItem.sortOrder) private var cameras: [CameraItem]
+    @State private var cameraID: UUID?
+    @State private var startFrame = 1
+
+    /// 다음에 찍을 컷: 상세 기록·스캔한 컷 수 다음
+    private var nextFrame: Int {
+        max(roll.meterShots.map(\.pos).max() ?? 0, roll.frames?.count ?? 0, roll.frameCount ?? 0) + 1
+    }
+    private var picked: CameraItem? { cameras.first { $0.id == cameraID } }
+    private var moving: Bool { cameraID != nil && cameraID != roll.camera?.id }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(cameras.filter { $0.deletedAt == nil }) { c in
+                        let other = c.loadedRoll.flatMap { $0.id == roll.id ? nil : $0 }
+                        Button { cameraID = c.id } label: {
+                            HStack(spacing: 12) {
+                                CameraCoverView(camera: c).frame(width: 56, height: 40)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.displayName)
+                                    if let other { Text("지금 든 \(other.filmName)은 촬영 완료로 옮겨요").font(.caption).foregroundStyle(.secondary) }
+                                }
+                                Spacer()
+                                if c.id == cameraID { Image(systemName: "checkmark").foregroundStyle(Theme.safelight) }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                } header: {
+                    Text("이어서 찍을 카메라")
+                }
+                if moving {
+                    Section {
+                        Stepper(value: $startFrame, in: 1...max(nextFrame, 99)) {
+                            LabeledContent("이 카메라로 찍는 컷", value: "\(startFrame)번부터")
+                        }
+                    } footer: {
+                        Text(startFrame <= 1 ? "1번부터면 롤 카메라를 바꿔요." : "\(startFrame - 1)번까지는 \(roll.cameraName(at: startFrame - 1).model)로 남아요.")
+                    }
+                }
+            }
+            .navigationTitle("촬영 중으로 되돌리기")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("되돌리기") { revert() }.bold() }
+            }
+            .onAppear {
+                cameraID = roll.camera?.id
+                startFrame = nextFrame
+            }
+        }
+    }
+
+    private func revert() {
+        if let c = picked {
+            // 그 카메라에 다른 필름이 들어 있으면 그 롤은 촬영 완료로
+            if let other = c.loadedRoll, other.id != roll.id {
+                other.status = .finished
+                other.finishedAt = Date()
+            }
+            if c.id != roll.camera?.id {
+                if startFrame > 1 {
+                    let before = roll.cameraName(at: startFrame - 1)
+                    roll.cameraChanges.removeAll { $0.startFrame >= startFrame }
+                    roll.cameraChanges.append(CameraChange(startFrame: startFrame, cameraID: c.id, brand: c.brand, model: c.model,
+                                                           fromCameraID: before.id, fromBrand: before.brand, fromModel: before.model))
+                    roll.cameraChanges.sort { $0.startFrame < $1.startFrame }
+                } else {
+                    roll.cameraChanges = []
+                }
+                // 렌즈가 안 맞으면 이 카메라로 찍는 컷부터 렌즈 기록을 비운다
+                if c.fixedLensName != nil || (roll.lens.map { $0.mount.caseInsensitiveCompare(c.mount ?? "") != .orderedSame } ?? false) {
+                    if startFrame <= 1 { roll.lens = nil }
+                    roll.lensChanges.removeAll { $0.startFrame >= startFrame }
+                }
+                roll.camera = c
+                roll.rememberCamera()
+            }
+        }
+        roll.status = .loaded
+        roll.finishedAt = nil
+        roll.droppedOffAt = nil
+        dismiss()
     }
 }
 

@@ -1,3 +1,4 @@
+import { isSampleMode } from './sampleMode'
 import Dexie from 'dexie'
 // 컴퓨터의 클라우드 동기화 폴더(구글 드라이브·OneDrive·Dropbox·iCloud Drive 앱 폴더)에 백업 파일을 덮어쓴다.
 // 크롬·엣지 같은 브라우저에서만 된다 (폴더 고르기 API). 권한은 웹앱 안에서 '허용'을 눌러 받는다.
@@ -108,7 +109,7 @@ export async function disconnectFolder() {
 
 /** 기록이 바뀌면 잠깐 기다렸다가 폴더의 백업 파일에 덮어쓴다 (바뀐 게 없으면 건너뛴다) */
 export function startFolderAutoBackup() {
-  if (!folderAvailable) return
+  if (!folderAvailable || isSampleMode()) return
   let timer: number | undefined
   const later = () => {
     window.clearTimeout(timer)

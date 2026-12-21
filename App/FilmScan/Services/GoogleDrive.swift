@@ -73,6 +73,8 @@ enum GoogleAuth {
 
     /// 쓸 수 있는 토큰 (필요하면 조용히 새로 받는다)
     static func token() async throws -> String {
+        // 샘플 기록을 보는 동안은 드라이브와 주고받지 않는다
+        if Store.isSample { throw DriveError.message("샘플 기록에서는 드라이브를 쓰지 않아요") }
         if let access, access.until > Date().addingTimeInterval(60) { return access.token }
         guard let refresh = Keychain.get("googleRefresh") else { throw DriveError.message("구글 드라이브가 연결되지 않았어요") }
         let json = try await tokenRequest(["refresh_token": refresh, "grant_type": "refresh_token"])
@@ -389,6 +391,9 @@ enum WebFormat {
             "cameraModel": r.recordedCameraModel.nilIfBlank, "cameraFormat": r.recordedCameraFormatRaw.nilIfBlank,
             "cameraFixedLens": r.recordedFixedLensName.nilIfBlank, "lensId": r.lens.map { id($0.id) },
             "lensChanges": r.lensChanges.map { ["id": id($0.id), "startFrame": $0.startFrame, "lensId": id($0.lensID)] },
+            "cameraChanges": r.cameraChanges.isEmpty ? nil : (r.cameraChanges.map { c in clean([
+                "id": id(c.id), "startFrame": c.startFrame, "cameraId": c.cameraID.map(id), "cameraBrand": c.brand, "cameraModel": c.model,
+                "fromCameraId": c.fromCameraID.map(id), "fromCameraBrand": c.fromBrand, "fromCameraModel": c.fromModel]) } as Any),
             "meterShots": encodable(r.meterShots), "meterPrewind": r.meterPrewind, "meterOffset": r.meterOffset,
             "filmId": r.filmStockID, "shotISO": r.shotISO, "status": r.statusRaw, "loadedAt": ms(r.loadedAt), "finishedAt": ms(r.finishedAt),
             "days": r.shootingDays.map { clean(["id": id($0.id), "startedAt": ms($0.startedAt), "startFrame": $0.startFrame]) },
@@ -527,6 +532,13 @@ enum WebFormat {
             x.lensChanges = (r["lensChanges"] as? [[String: Any]] ?? []).compactMap { c in
                 guard let lid = uuid(c["lensId"]), let start = (c["startFrame"] as? NSNumber)?.intValue else { return nil }
                 return LensChange(id: uuid(c["id"]) ?? UUID(), startFrame: start, lensID: lid)
+            }
+            x.cameraChanges = (r["cameraChanges"] as? [[String: Any]] ?? []).compactMap { c in
+                guard let start = (c["startFrame"] as? NSNumber)?.intValue else { return nil }
+                return CameraChange(id: uuid(c["id"]) ?? UUID(), startFrame: start, cameraID: uuid(c["cameraId"]),
+                                    brand: c["cameraBrand"] as? String ?? "", model: c["cameraModel"] as? String ?? "",
+                                    fromCameraID: uuid(c["fromCameraId"]), fromBrand: c["fromCameraBrand"] as? String ?? "",
+                                    fromModel: c["fromCameraModel"] as? String ?? "")
             }
             x.meterShots = decodable([MeterShot].self, r["meterShots"]) ?? x.meterShots
             x.meterPrewind = r["meterPrewind"] as? Bool; x.meterOffset = int(r, "meterOffset") ?? 0

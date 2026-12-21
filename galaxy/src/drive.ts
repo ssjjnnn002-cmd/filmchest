@@ -12,7 +12,7 @@ import { folder, readBytes, writeBytes } from './files'
 import { readFilmchestMark } from './core/exif'
 import { rotatedFile } from './scan'
 import { restorePhotos } from './restore'
-import { getPref, setPref, subscribe } from './store'
+import { getPref, isSampleMode, setPref, subscribe } from './store'
 
 /** 구글 클라우드에 등록한 웹용 클라이언트 ID (안드로이드용은 패키지 이름·서명으로 구글이 알아본다) */
 const WEB_CLIENT_ID = '940262391554-kgu48knnnogdglo9h3qp8pbc5qi4s8en.apps.googleusercontent.com'
@@ -27,6 +27,8 @@ export const driveDays = () => Number(getPref('driveDays', '1'))
 export const drivePhotosOn = () => true
 
 async function token(interactive: boolean) {
+  // 샘플 기록을 보는 동안은 드라이브와 주고받지 않는다
+  if (isSampleMode()) throw new Error('샘플 기록에서는 드라이브를 쓰지 않아요')
   if (!configured) { GoogleSignin.configure({ webClientId: WEB_CLIENT_ID, scopes: [SCOPE] }); configured = true }
   const silent = await GoogleSignin.signInSilently().catch(() => undefined)
   if (!silent || silent.type !== 'success') {
@@ -220,7 +222,7 @@ async function pushIfPending() {
 /** 앱을 열거나 다시 볼 때 (로그인 창 없이, 실패는 조용히) */
 export function startDrivePull() {
   // 열 때·다시 볼 때: 받아 합치고, 지난번에 닫느라 못 올린 기록이 있으면 이어서 올린다
-  const pull = () => { if (driveConnected() && AppState.currentState === 'active') void pullFromDrive(false, false).catch(() => {}).then(() => pushIfPending()).then(() => pullPhotosFromDrive()).catch(() => {}) }
+  const pull = () => { if (driveConnected() && !isSampleMode() && AppState.currentState === 'active') void pullFromDrive(false, false).catch(() => {}).then(() => pushIfPending()).then(() => pullPhotosFromDrive()).catch(() => {}) }
   pull()
   AppState.addEventListener('change', (s) => { if (s === 'active') pull() })
   // 보고 있는 동안 1분마다 다른 기기(아이폰·웹)에서 고친 기록을 받아 온다
@@ -229,7 +231,7 @@ export function startDrivePull() {
   let timer: ReturnType<typeof setTimeout> | undefined
   subscribe(() => {
     if (timer) clearTimeout(timer)
-    timer = setTimeout(() => { if (driveConnected()) void backupToDrive(false, false).catch(() => {}) }, 4000)
+    timer = setTimeout(() => { if (driveConnected() && !isSampleMode()) void backupToDrive(false, false).catch(() => {}) }, 4000)
   })
 }
 

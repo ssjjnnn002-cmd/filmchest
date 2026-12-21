@@ -18,6 +18,7 @@ import { Sheet, SheetBtn } from '../overlay'
 import type { PickedFile } from '../pick'
 import { importScans, readFiles } from '../scan'
 import { DarkroomSave } from '../Darkroom'
+import { clearFolder } from '../files'
 import { RollRow } from '../RollRow'
 import { RollGalleryButton } from '../GallerySave'
 import { useTheme } from '../theme'
@@ -89,11 +90,12 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
       // 상세 기록한 컷은 그 컷에 끼운 렌즈
       const lensAt = (frame: number) => { const id = meterShotAt(roll.meterShots, frame, meterOffset)?.lensId ?? lensIdAt(roll, frame); return id ? lensMap.get(id) : undefined }
       // 프리와인딩: 마지막 파일이 1번 컷
-      const updated = await importScans(reversed ? reversedSet(set) : set, roll, camera, lensAt, setProgress, meterOffset)
+      const updated = await importScans(reversed ? reversedSet(set) : set, roll, camera, lensAt, setProgress, meterOffset, true)
       setRoll(updated)
       // 불이 켜지면 롤 화면으로
-      setDarkroom((d) => d && { ...d, finished: true, then: () => { nav.toast('롤 보관함에 기록했어요'); nav.showRoll(updated.id); onClose() } })
+      setDarkroom((d) => d && { ...d, finished: true, then: () => { clearFolder('scan-tmp'); nav.toast('롤 보관함에 기록했어요'); nav.showRoll(updated.id); onClose() } })
     } catch (e) {
+      clearFolder('scan-tmp')
       setDarkroom(undefined)
       setError(`저장하지 못했어요. 기기 저장 공간이 부족할 수 있어요. (${(e as Error).message})`)
       setPhase('error')

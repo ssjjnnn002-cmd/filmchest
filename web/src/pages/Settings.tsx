@@ -17,6 +17,7 @@ import { formatDateTime } from '../core/types'
 import { withWork } from '../core/work'
 import { Confirm, Icon, Sheet, bytesText } from '../ui/common'
 import { PrivacyPolicy } from './Privacy'
+import { isSampleMode, setSampleMode } from '../core/sampleMode'
 import { lockDevMode, unlockDevMode, useDevMode } from '../core/devMode'
 import { applyTheme, getPref, inClaudeHost, refreshApp, saveFileNow, setPref } from '../platform'
 
@@ -155,7 +156,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
       {confirm && (
         <Confirm message={driveConnected() ? '카메라, 렌즈, 롤, 저장한 사진을 이 기기에서 모두 지울까요? 구글 드라이브의 기록은 그대로 두고 로그아웃돼요. 되돌릴 수 없어요.' : '카메라, 렌즈, 롤, 저장한 사진을 모두 지울까요? 되돌릴 수 없어요.'} action="모두 지우기"
           onCancel={() => setConfirm(false)}
-          onConfirm={() => { void withWork(async () => { if (driveConnected()) disconnectDrive(); await wipeLocal(); setConfirm(false); onClose() }) }} />
+          onConfirm={() => { void withWork(async () => { if (driveConnected() && !isSampleMode()) disconnectDrive(); await wipeLocal(); setConfirm(false); onClose() }) }} />
       )}
       {spending && <Stats onClose={() => setSpending(false)} />}
       {backupOpen && (
@@ -292,6 +293,8 @@ function DevModeRow({ shown }: { shown: boolean }) {
   const [offAsk, setOffAsk] = useState(false)
   const [code, setCode] = useState('')
   const [wrong, setWrong] = useState(false)
+  const [resetAsk, setResetAsk] = useState(false)
+  const sample = isSampleMode()
   const close = () => { setAsking(false); setCode(''); setWrong(false) }
   const submit = () => { if (unlockDevMode(code)) close(); else setWrong(true) }
   return (
@@ -301,6 +304,14 @@ function DevModeRow({ shown }: { shown: boolean }) {
         {on && <span className="value">켜짐</span>}
       </button>}
       {on && <a className="row" href={`${import.meta.env.BASE_URL}meter-lab.html`}><span className="grow">노출계 시험</span><Icon name="chev" size={18} /></a>}
+      {/* 샘플 기록: 진짜 기록과 따로 둔 시험용 롤·사진 (켜고 끄면 다시 열린다) */}
+      {(on || sample) && <label className="row">
+        <span className="grow">샘플 기록</span>
+        <input type="checkbox" className="switch" checked={sample} onChange={(e) => setSampleMode(e.target.checked)} />
+      </label>}
+      {sample && <button className="row" onClick={() => setResetAsk(true)}><span className="grow">샘플 처음대로</span></button>}
+      {resetAsk && <Confirm message="샘플 기록을 처음 상태로 되돌릴까요? 진짜 기록은 그대로예요." action="처음대로" onCancel={() => setResetAsk(false)}
+        onConfirm={() => { setResetAsk(false); void import('../sampleSeed').then((m) => m.resetSample()) }} />}
       {asking && (
         <Sheet title="개발자 모드" onClose={close}
           left={<button className="btn ghost" onClick={close}>취소</button>}

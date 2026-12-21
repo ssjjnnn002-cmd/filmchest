@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 import { db } from '../db'
 import type { Camera, Frame, Lens, Original, Roll } from './types'
-import { lensIdAt, uid } from './types'
+import { cameraAt, lensIdAt, uid } from './types'
 import { buildTimeline } from './timeline'
 import type { ScanSet } from './zip'
 import { formatFamily } from './zip'
@@ -76,8 +76,9 @@ export async function importScans(
       locationName: info.location?.name || undefined,
       memo: info.location?.memo,
       point: info.location?.point,
-      cameraBrand: camera?.brand ?? roll.cameraBrand,
-      cameraModel: camera?.model ?? roll.cameraModel,
+      // 카메라를 옮겨 이어 찍은 롤은 컷마다 그때 카메라
+      cameraBrand: roll.cameraChanges?.length ? cameraAt(roll, f.index - meterOffset).brand : camera?.brand ?? roll.cameraBrand,
+      cameraModel: roll.cameraChanges?.length ? cameraAt(roll, f.index - meterOffset).model : camera?.model ?? roll.cameraModel,
       lens: ((l) => (l ? `${l.brand} ${l.model}`.trim() : camera?.fixedLens ?? roll.cameraFixedLens))(lensAt(f.index)),
       film,
       iso: meterShotAt(roll.meterShots, f.index, meterOffset)?.iso ?? roll.shotISO ?? film?.iso,
@@ -201,8 +202,8 @@ export async function refreshRollPhotoMeta(rollId: string): Promise<number> {
       locationName: info.location?.name || undefined,
       memo: info.location?.memo,
       point: info.location?.point,
-      cameraBrand: camera?.brand ?? roll.cameraBrand,
-      cameraModel: camera?.model ?? roll.cameraModel,
+      cameraBrand: roll.cameraChanges?.length ? cameraAt(roll, fr.index - (roll.meterOffset ?? 0)).brand : camera?.brand ?? roll.cameraBrand,
+      cameraModel: roll.cameraChanges?.length ? cameraAt(roll, fr.index - (roll.meterOffset ?? 0)).model : camera?.model ?? roll.cameraModel,
       lens: lens ? `${lens.brand} ${lens.model}`.trim() : camera?.fixedLens ?? roll.cameraFixedLens,
       film,
       iso: meterShotAt(roll.meterShots, fr.index, roll.meterOffset ?? 0)?.iso ?? roll.shotISO ?? film?.iso,

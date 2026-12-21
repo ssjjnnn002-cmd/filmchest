@@ -3,7 +3,7 @@ import { features } from './features'
 
 /** 개발자 모드: 설정 > 버전에서 관리자 코드를 넣으면 켜진다. 아직 모두에게 열지 않은 기능(노출계)을 먼저 시험할 때 쓴다. */
 const KEY = 'filmchest.devMode'
-const CODE = '3372'
+const CODE = '125499'
 const EVENT = 'filmchest-devmode'
 
 export function isDevMode(): boolean {

@@ -24,8 +24,21 @@ enum Store {
 
     static let schema = Schema([CameraItem.self, LensItem.self, RollItem.self, FrameItem.self, CustomFilmItem.self, ProjectItem.self, FilterItem.self, FilmLotItem.self])
 
+    // MARK: 샘플 기록 (개발자 모드)
+    // 켜면 진짜 기록과 다른 파일(Sample.store)을 연다. 샘플에서 한 일은 진짜 기록·드라이브에 닿지 않는다 (웹·갤럭시와 같음)
+    static let sampleKey = "filmchest.sampleMode"
+    static let switched = Notification.Name("filmchest.storeSwitched")
+    static var isSample: Bool { UserDefaults.standard.bool(forKey: sampleKey) }
+
+    /// 켜고 끄면 앱이 저장소를 다시 연다 (FilmScanApp)
+    static func setSample(_ on: Bool) {
+        guard on != isSample else { return }
+        UserDefaults.standard.set(on, forKey: sampleKey)
+        NotificationCenter.default.post(name: switched, object: nil)
+    }
+
     static func makeContainer() -> ModelContainer {
-        let config = ModelConfiguration(schema: schema, url: directory.appendingPathComponent("Filmchest.store"),
+        let config = ModelConfiguration(schema: schema, url: directory.appendingPathComponent(isSample ? "Sample.store" : "Filmchest.store"),
                                         cloudKitDatabase: .none)
         do {
             return try ModelContainer(for: schema, configurations: config)

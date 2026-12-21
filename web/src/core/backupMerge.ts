@@ -22,6 +22,7 @@ export function remapRow(row: Row, canon: (id: unknown) => unknown): Row {
   for (const k of ['id', 'cameraId', 'lensId', 'rollId']) if (k in r) r[k] = canon(r[k])
   for (const k of ['lensIds', 'accessoryIds', 'rollIds']) if (Array.isArray(r[k])) r[k] = (r[k] as unknown[]).map(canon)
   if (Array.isArray(r.lensChanges)) r.lensChanges = (r.lensChanges as Row[]).map((c) => ({ ...c, lensId: canon(c.lensId) }))
+  if (Array.isArray(r.cameraChanges)) r.cameraChanges = (r.cameraChanges as Row[]).map((c) => ({ ...c, cameraId: canon(c.cameraId), fromCameraId: canon(c.fromCameraId) }))
   return r
 }
 

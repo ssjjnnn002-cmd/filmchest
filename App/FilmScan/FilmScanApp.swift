@@ -8,6 +8,7 @@ struct FilmScanApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     #endif
     @State private var container = Store.makeContainer()
+    @State private var storeID = 0
 
     init() {
         #if os(iOS)
@@ -24,9 +25,16 @@ struct FilmScanApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .id(storeID)
                 .preferredColorScheme(appearanceScheme)
                 .environment(router)
                 .modelContainer(container)
+                // 개발자 모드 샘플 기록을 켜고 끄면 저장소를 바꿔 처음 화면부터 다시 그린다
+                .onReceive(NotificationCenter.default.publisher(for: Store.switched)) { _ in
+                    router.reset()
+                    container = Store.makeContainer()
+                    storeID += 1
+                }
                 .onChange(of: scenePhase) { _, phase in
                     // 공유 확장에서 저장한 내용이 있으면 저장소를 다시 연다
                     if phase == .active, Store.consumeExternalChange() {
@@ -92,6 +100,16 @@ final class Router {
         let id = UUID()
         let zipURL: URL
         let roll: RollItem?
+    }
+
+    /// 저장소를 바꿀 때: 열린 화면·시트를 모두 닫고 처음 탭으로
+    func reset() {
+        tab = .library
+        rollsPath = NavigationPath()
+        showLoadFilm = false; loadFilmCamera = nil
+        showZipPicker = false; zipTargetRoll = nil
+        importRequest = nil; incoming = nil; incomingPhotos = nil
+        locatingRollIDs = []
     }
 
     func loadFilm(camera: CameraItem? = nil) {

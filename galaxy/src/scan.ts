@@ -2,7 +2,7 @@
 import JSZip from 'jszip'
 import { db } from './data'
 import type { Camera, Frame, Lens, Original, Roll } from './core/types'
-import { lensIdAt, uid } from './core/types'
+import { cameraAt, lensIdAt, uid } from './core/types'
 import { buildTimeline } from './core/timeline'
 import { formatFamily, group, isScanImage, isZipFile, readZip, type ScanResult, type ScanSet } from './core/zip'
 import { readScanner, withRotation, writeMeta } from './core/exif'
@@ -46,6 +46,8 @@ export async function importScans(
   onProgress: (p: ImportProgress) => void,
   /** 노출 기록을 스캔 번호에서 몇 칸 밀지. +1이면 1번 기록이 2번 사진 */
   meterOffset = 0,
+  /** 임시 폴더(scan-tmp)를 바로 지우지 않는다: 암실 효과가 끝날 때까지 사진을 보여 줘야 할 때. 부른 쪽이 나중에 clearFolder('scan-tmp') */
+  keepTemp = false,
 ): Promise<Roll> {
   const files = set.files
   // 상세 기록한 컷은 그 컷의 시간·장소로 (번호 맞추기 값은 지금 고른 값)
@@ -68,8 +70,9 @@ export async function importScans(
       locationName: info.location?.name || undefined,
       memo: info.location?.memo,
       point: info.location?.point,
-      cameraBrand: camera?.brand ?? roll.cameraBrand,
-      cameraModel: camera?.model ?? roll.cameraModel,
+      // 카메라를 옮겨 이어 찍은 롤은 컷마다 그때 카메라
+      cameraBrand: roll.cameraChanges?.length ? cameraAt(roll, f.index - meterOffset).brand : camera?.brand ?? roll.cameraBrand,
+      cameraModel: roll.cameraChanges?.length ? cameraAt(roll, f.index - meterOffset).model : camera?.model ?? roll.cameraModel,
       lens: ((l) => (l ? `${l.brand} ${l.model}`.trim() : camera?.fixedLens ?? roll.cameraFixedLens))(lensAt(f.index)),
       film,
       iso: meterShotAt(roll.meterShots, f.index, meterOffset)?.iso ?? roll.shotISO ?? film?.iso,
@@ -114,7 +117,7 @@ export async function importScans(
   await db.frames.bulkAdd(frames)
   await db.originals.bulkAdd(originals)
   await db.rolls.put(updated)
-  clearFolder('scan-tmp')
+  if (!keepTemp) clearFolder('scan-tmp')
   return updated
 }
 
@@ -198,8 +201,8 @@ export async function refreshRollPhotoMeta(rollId: string): Promise<number> {
       locationName: info.location?.name || undefined,
       memo: info.location?.memo,
       point: info.location?.point,
-      cameraBrand: camera?.brand ?? roll.cameraBrand,
-      cameraModel: camera?.model ?? roll.cameraModel,
+      cameraBrand: roll.cameraChanges?.length ? cameraAt(roll, fr.index - (roll.meterOffset ?? 0)).brand : camera?.brand ?? roll.cameraBrand,
+      cameraModel: roll.cameraChanges?.length ? cameraAt(roll, fr.index - (roll.meterOffset ?? 0)).model : camera?.model ?? roll.cameraModel,
       lens: lens ? `${lens.brand} ${lens.model}`.trim() : camera?.fixedLens ?? roll.cameraFixedLens,
       film,
       iso: meterShotAt(roll.meterShots, fr.index, roll.meterOffset ?? 0)?.iso ?? roll.shotISO ?? film?.iso,

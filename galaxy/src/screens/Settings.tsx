@@ -20,6 +20,8 @@ import { withWork } from '../core/work'
 import { bytesText } from '../core/display'
 import { sections } from '../core/privacyText'
 import { APP_VERSION } from '../core/version'
+import { VersionAndDevRows } from '../DevMode'
+import { isSampleMode } from '../store'
 import { Btn, Footnote, Group, Row, RowText, Section, Segmented, Sub } from '../kit'
 import { Confirm, Sheet, SheetBtn } from '../overlay'
 import { GlassBtn } from '../page'
@@ -84,7 +86,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
         <Confirm message={driveConnected() ? '카메라, 렌즈, 롤, 저장한 사진을 이 기기에서 모두 지울까요? 구글 드라이브의 기록은 그대로 두고 로그아웃돼요. 되돌릴 수 없어요.' : '카메라, 렌즈, 롤, 저장한 사진을 모두 지울까요? 되돌릴 수 없어요.'} action="모두 지우기"
           onCancel={() => setConfirm(false)}
           onConfirm={async () => {
-            if (driveConnected()) await disconnectDrive()
+            if (driveConnected() && !isSampleMode()) await disconnectDrive()
             await wipeLocal()
             setConfirm(false)
             onClose()
@@ -233,7 +235,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
         <Section title="정보" foot="앱 버전은 아이폰, 갤럭시, 웹이 같습니다.">
           <Group>
             <Row chev onPress={() => setPrivacy(true)}>개인정보 처리방침</Row>
-            <Row static value={APP_VERSION}><RowText>앱 버전</RowText></Row>
+            <VersionAndDevRows version={APP_VERSION} onSwitched={onClose} />
             <Row chev value={update} onPress={() => { void withWork(async () => {
               try {
                 const u = await checkUpdate()

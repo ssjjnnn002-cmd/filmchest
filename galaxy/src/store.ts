@@ -5,8 +5,7 @@ import { openDatabaseSync } from 'expo-sqlite'
 import { useEffect, useRef, useState } from 'react'
 import { addTomb, type Tombs } from './core/syncMerge'
 
-const sql = openDatabaseSync('filmchest.db')
-sql.execSync(`
+const SCHEMA = `
   CREATE TABLE IF NOT EXISTS docs (
     coll TEXT NOT NULL,
     id TEXT NOT NULL,
@@ -14,7 +13,30 @@ sql.execSync(`
     PRIMARY KEY (coll, id)
   );
   CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-`)
+`
+/** 진짜 기록. 기기 설정(prefs)은 늘 여기에 */
+const base = openDatabaseSync('filmchest.db')
+base.execSync(SCHEMA)
+
+// ───── 개발자 모드 '샘플 기록': 켜면 기록(docs)만 다른 파일(filmchest-sample.db)에서 읽고 쓴다.
+// 진짜 기록에 닿지 않고, 드라이브와 주고받지도 않는다 (웹 core/sampleMode와 같음)
+const SAMPLE_KEY = 'sampleMode'
+function openSample() {
+  const s = openDatabaseSync('filmchest-sample.db')
+  s.execSync(SCHEMA)
+  return s
+}
+let sql = base.getFirstSync<{ value: string }>('SELECT value FROM prefs WHERE key = ?', SAMPLE_KEY)?.value === '1' ? openSample() : base
+export const isSampleMode = () => sql !== base
+const tables = new Set<{ reset(): void }>()
+/** 켜고 끄면 저장소를 바꾸고 화면이 모두 다시 읽는다 */
+export function setSampleMode(on: boolean) {
+  setPref(SAMPLE_KEY, on ? '1' : '')
+  if (on === isSampleMode()) return
+  sql = on ? openSample() : base
+  tables.forEach((t) => t.reset())
+  changed()
+}
 
 // --- 바뀜 알림
 
@@ -44,7 +66,7 @@ export async function applyingRemote<T>(fn: () => Promise<T>): Promise<T> {
 export function readTombs(): Tombs {
   try { return JSON.parse(getPref('syncTombs', '{}')) as Tombs } catch { return {} }
 }
-export const writeTombs = (t: Tombs) => setPref('syncTombs', JSON.stringify(t))
+export const writeTombs = (t: Tombs) => { if (!isSampleMode()) setPref('syncTombs', JSON.stringify(t)) }
 const get = (o: Doc, path: string) => path.split('.').reduce((v, k) => v?.[k], o)
 const cmp = (a: any, b: any) => (a === b ? 0 : a === undefined ? 1 : b === undefined ? -1 : a < b ? -1 : 1)
 const clone = <T,>(o: T): T => (o === undefined ? o : JSON.parse(JSON.stringify(o)))
@@ -98,7 +120,9 @@ export class Collection<T extends Doc> {
 
 export class Table<T extends Doc, K extends string = string> {
   private cache: Map<string, T> | null = null
-  constructor(readonly name: string, readonly key: string = 'id') {}
+  constructor(readonly name: string, readonly key: string = 'id') { tables.add(this) }
+  /** 저장소를 바꿨을 때 다시 읽게 */
+  reset() { this.cache = null }
 
   keyOf(row: T) { return String(row[this.key]) }
   all(): T[] {
@@ -212,10 +236,11 @@ export function useLiveQuery<R>(fn: () => Promise<R> | R, deps: any[] = [], init
 // --- 기기 설정 (웹의 localStorage getPref/setPref 자리)
 
 export function getPref<T extends string>(key: string, fallback: T): T {
-  return (sql.getFirstSync<{ value: string }>('SELECT value FROM prefs WHERE key = ?', key)?.value as T) ?? fallback
+  return (base.getFirstSync<{ value: string }>('SELECT value FROM prefs WHERE key = ?', key)?.value as T) ?? fallback
 }
 export function setPref(key: string, value: string) {
-  sql.runSync('INSERT INTO prefs (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value)
+  base.runSync('INSERT INTO prefs (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value)
 }
 
-export const rawSql = sql
+/** 예전 표 옮기기용 (진짜 기록 파일) */
+export const rawSql = base

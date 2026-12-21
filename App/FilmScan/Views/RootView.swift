@@ -8,7 +8,9 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Query private var rolls: [RollItem]
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showIntro = true
+    /// 저장소를 바꿔(샘플 기록) 다시 그릴 때는 시작 화면을 다시 보이지 않는다
+    nonisolated(unsafe) private static var introDone = false
+    @State private var showIntro = !RootView.introDone
     @State private var showWelcome = false
     @AppStorage("filmscan.welcomeSeen") private var welcomeSeen = false
     /// 기록이 바뀌면 잠깐 기다렸다가 드라이브·폴더에 올린다 (연달아 고칠 땐 한 번만)
@@ -28,7 +30,7 @@ struct RootView: View {
         syncTask = Task {
             defer { if let awake { BackgroundUpload.endSync(awake) } }
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !Store.isSample else { return }
             _ = try? AutoBackup.run(context)
             guard GoogleAuth.isConnected else { return }
             try? await DriveSync.push(context)
@@ -116,6 +118,16 @@ struct RootView: View {
             if let roll = router.zipTargetRoll, let url = urls.first { router.openZip(url, roll: roll) }
             else { router.receiveZips(urls) }
         }
+        // 개발자 모드 샘플 기록: 비어 있으면 채우고, 화면 위에 '샘플' 표시
+        .task { await SampleSeed.fillIfEmpty(context) }
+        .overlay(alignment: .top) {
+            if Store.isSample {
+                Text("샘플").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+                    .background(Color(red: 1, green: 0.54, blue: 0), in: Capsule())
+                    .allowsHitTesting(false)
+            }
+        }
         .task {
             Trash.purge(in: context)
             await splitMergedAlbums()
@@ -163,6 +175,7 @@ struct RootView: View {
             if showIntro {
                 IntroView {
                     showIntro = false
+                    RootView.introDone = true
                     // 처음 켤 때 한 번: 구글로 시작하기 (이미 연결했으면 묻지 않는다)
                     if !GoogleAuth.isConnected && (!welcomeSeen || DriveSync.keptAccount != nil) { showWelcome = true }
                 }

@@ -1,5 +1,6 @@
 import { addTomb, type Tombs } from './core/syncMerge'
 import { getPref, setPref } from './platform'
+import { isSampleMode } from './core/sampleMode'
 import Dexie, { type Table } from 'dexie'
 import type { Camera, FilmLot, Frame, GearFilter, Lens, Original, Project, Roll } from './core/types'
 import type { CustomFilmRow } from './core/films'
@@ -19,7 +20,8 @@ class FilmchestDB extends Dexie {
   filmLots!: Table<FilmLot, string>
 
   constructor() {
-    super('filmchest')
+    // 샘플 기록(개발자 모드)은 따로 둔 저장소
+    super(isSampleMode() ? 'filmchest-sample' : 'filmchest')
     this.version(1).stores({
       cameras: 'id, sortOrder, createdAt',
       lenses: 'id, mount, createdAt',
@@ -109,7 +111,7 @@ export async function applyingRemote<T>(fn: () => Promise<T>): Promise<T> {
 export function readTombs(): Tombs {
   try { return JSON.parse(getPref('syncTombs', '{}')) as Tombs } catch { return {} }
 }
-export const writeTombs = (t: Tombs) => setPref('syncTombs', JSON.stringify(t))
+export const writeTombs = (t: Tombs) => { if (!isSampleMode()) setPref('syncTombs', JSON.stringify(t)) }
 for (const name of SYNC_TABLES) {
   const t = db.table(name)
   t.hook('creating', (_pk, obj) => { if (!remote) (obj as { updatedAt?: number }).updatedAt = Date.now() })
