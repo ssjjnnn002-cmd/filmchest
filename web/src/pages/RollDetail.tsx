@@ -8,7 +8,7 @@ import { ManualRecord, RollShotEdit } from './ManualRecord'
 import { features } from '../core/features'
 import { RollGalleryButton } from '../ui/GallerySave'
 import { CameraCover, Canister, cameraName, Confirm, Sheet, toInputDate, GlassGroup, Icon, PageHeader, StatusBadge, bytesText, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations } from '../ui/common'
-import { DayEdit, LabDropOff, LabField, LensChangeEdit, PlaceEdit, rememberLab, ShotsField } from './Editors'
+import { DayEdit, LabDropOff, LabField, LensChangeEdit, LocationGap, PlaceEdit, rememberLab, ShotsField } from './Editors'
 import { RollProjects } from './Projects'
 import { CustomFilmEdit } from './CustomFilmEdit'
 import { FilmPicker } from '../ui/FilmPicker'
@@ -151,6 +151,7 @@ export function RollDetail({ id }: { id: string }) {
             <button className="btn soft" onClick={() => setSheet(true)}><Icon name="download" size={18} /> 밀착 인화지 내보내기</button>
             {features.framePrint && <button className="btn soft" onClick={() => setFramePrint(true)}><Icon name="photos" size={18} /> 프레임 만들기</button>}
             <RollGalleryButton rollId={roll.id} title={rollTitle(roll, camera)} onToast={nav.toast} className="btn primary block" />
+            <LocationGap roll={roll} count={frames.length} />
           </div>
           <p className="footnote">공유 창에서 이미지 저장을 고르면 사진 앱 최근 항목에 들어가요.</p>
         </div>

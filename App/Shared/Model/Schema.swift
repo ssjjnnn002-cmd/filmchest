@@ -331,21 +331,17 @@ final class RollItem {
     }
     var sortedFrames: [FrameItem] { (frames ?? []).sorted { $0.index < $1.index } }
 
-    /// 보관함 썸네일 컷: 정해 둔 컷, 없으면 첫 장
-    /// 대표 사진 작은 이미지. 돌려 둔 사진이면 돌린 방향 그대로 (가로 원본을 세로로 세운 경우 등)
-    /// 롤 기록은 화면(메인)에서만 읽는다. 다른 작업에서 읽으면 앱이 꺼진다
-    @MainActor
-    func coverImage(maxPixel: Int) async -> CGImage? {
-        guard let frame = coverFrame, let data = frame.thumbnail else { return nil }
-        let turns = frame.turns
-        return await Task.detached { ImageThumbnail.make(data: data, maxPixel: maxPixel)?.rotated(quarterTurns: turns) }.value
-    }
-    /// 대표 사진이 바뀌면 다시 그리도록 (컷 수·대표 번호·돌린 방향)
-    var coverKey: String { "\(frames?.count ?? 0)|\(coverFrameIndex ?? 0)|\(coverFrame?.turns ?? 0)" }
-
+    /// 보관함 썸네일 컷: 정해 둔 컷, 없으면 첫 장. 목록에서 카드마다 부르므로 정렬하지 않고 한 번만 훑는다
     var coverFrame: FrameItem? {
-        let frames = sortedFrames
-        return frames.first { $0.index == coverFrameIndex } ?? frames.first
+        guard let frames, !frames.isEmpty else { return nil }
+        let want = coverFrameIndex
+        var first: FrameItem?, low = Int.max
+        for f in frames {
+            let i = f.index
+            if i == want { return f }
+            if i < low { low = i; first = f }
+        }
+        return first
     }
     /// 날짜 순서 (가장 이른 날·늦은 날을 볼 때)
     var sortedDays: [ShootingDay] { shootingDays.sorted { $0.startedAt < $1.startedAt } }

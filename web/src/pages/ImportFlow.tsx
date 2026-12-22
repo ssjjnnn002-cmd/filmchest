@@ -17,7 +17,7 @@ import { importScans } from '../core/importer'
 import { Canister, cameraName, Progress, Sheet, bytesText, fmtDay, rollCameraFormat, rollFilm, rollFilmName, rollTitle, toInputDate } from '../ui/common'
 import { RollRow } from '../ui/RollRow'
 import { RollGalleryButton } from '../ui/GallerySave'
-import { LabField, rememberLab } from './Editors'
+import { LabField, LocationGap, rememberLab } from './Editors'
 import { features } from '../core/features'
 import { nameHints, type NameHints } from '../core/nameHints'
 
@@ -150,7 +150,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
 
       {roll && set && phase === 'confirm' && (
         <Confirmation roll={roll} sets={sets} setIndex={setIndex} onSetIndex={setSetIndex} scanner={scanner}
-          onChangeRoll={rollId ? undefined : () => setPhase('pick')} onSave={save} />
+          onChangeRoll={rollId ? undefined : () => setPhase('pick')} onRoll={setRoll} onSave={save} />
       )}
 
       {phase === 'saving' && (
@@ -206,9 +206,9 @@ function ranges(timeline: FrameInfo[], key: (f: FrameInfo) => string) {
   return out.map((r) => ({ label: r.key, frames: r.start === r.end ? `${r.start}번` : `${r.start}–${r.end}번` }))
 }
 
-function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll, onSave }: {
+function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll, onRoll, onSave }: {
   roll: Roll; sets: ScanResult['primary'][]; setIndex: number; onSetIndex: (i: number) => void; scanner?: string
-  onChangeRoll?: () => void; onSave: (meterOffset: number, reversed: boolean) => void
+  onChangeRoll?: () => void; onRoll: (r: Roll) => void; onSave: (meterOffset: number, reversed: boolean) => void
 }) {
   const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
   const [offset, setOffset] = useState(features.frameShift ? roll.meterOffset ?? 0 : 0)
@@ -218,7 +218,8 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
   const count = sets[setIndex].files.length
   const unknownDate = roll.isArchive && roll.days.length === 0
   const timeline = buildTimeline(roll, count)
-  const noPoint = roll.locations.find((l) => !l.point && l.name)
+  // 사진에 위치가 몇 장 들어가는지
+  const located = timeline.filter((f) => f.location?.point).length
   const outOfRange = roll.locations.find((l) => l.startFrame > count)
   return (
     <>
@@ -273,15 +274,16 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
         </div>
       )}
       <ExposureMap roll={roll} count={count} offset={offset} onOffset={setOffset} />
-      {roll.locations.length > 0 && (
+      {count > 0 && (
         <div className="section">
           <h2>장소</h2>
           <div className="group">
             {ranges(timeline, (f) => f.location?.name || '기록 없음').map((r) => (
               <div key={r.label + r.frames} className="row static"><span className="grow">{r.label}</span><span className="value">{r.frames}</span></div>
             ))}
+            <div className="row static"><span className="grow">위치가 들어가는 사진</span><span className="value">{count}장 중 {located}장</span></div>
           </div>
-          {noPoint && <p className="footnote warn">'{noPoint.name || '장소'}'는 좌표가 없어 사진에 위치가 기록되지 않아요. 롤 화면에서 좌표를 넣을 수 있어요.</p>}
+          <LocationGap roll={roll} count={count} onSaved={(p) => onRoll({ ...roll, ...p })} />
           {outOfRange && <p className="footnote warn">'{outOfRange.name}'는 {outOfRange.startFrame}번부터로 기록했는데 스캔은 {count}장이에요.</p>}
         </div>
       )}

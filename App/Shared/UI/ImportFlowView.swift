@@ -26,6 +26,8 @@ struct ImportFlowView: View {
     @State private var savedCount: Int?
     @State private var errorMessage: String?
     @State private var showQuickRoll = false
+    /// 위치를 넣는 중인 빈 장소
+    @State private var fillingGap: LocationGap?
     /// 노출계 칸 번호를 스캔 번호에서 몇 칸 밀지. +1이면 1번 기록이 2번 사진
     @State private var meterOffset = 0
     /// 거꾸로 가져오기. nil이면 롤 카메라 설정(프리와인딩)을 따른다
@@ -105,6 +107,9 @@ struct ImportFlowView: View {
             }
         }
         .task { await analyze() }
+        .sheet(item: $fillingGap) { gap in
+            if let roll { LocationFillView(roll: roll, gap: gap) }
+        }
         .sheet(isPresented: $showQuickRoll) {
             QuickRollForm(hints: NameHints.guess([zipURL.lastPathComponent])) { newRoll in roll = newRoll; meterOffset = 0 }
         }
@@ -180,7 +185,8 @@ struct ImportFlowView: View {
 
     private func confirmView(_ roll: RollItem) -> some View {
         let frames = sets.isEmpty ? 0 : sets[setIndex].frames.count
-        let timeline = FrameTimeline.build(roll: roll.coreRoll(), frameCount: frames)
+        let timeline = roll.snapshot().frameTimeline(count: frames, offset: meterOffset)
+        let gap = LocationGap(timeline)
         return List {
             Section {
                 HStack(spacing: 14) {
@@ -233,18 +239,17 @@ struct ImportFlowView: View {
                     LabeledContent(r.label, value: r.frames)
                 }
             }
-            if !roll.locations.isEmpty {
-                Section("장소") {
+            if frames > 0 {
+                Section {
                     ForEach(ranges(timeline, key: { $0.location?.name ?? "기록 없음" }), id: \.label) { r in
                         LabeledContent(r.label, value: r.frames)
                     }
-                }
-            }
-            if let noPoint = roll.locations.first(where: { $0.point == nil && !$0.name.isEmpty }) {
-                Section {
-                    Label("'\(noPoint.name.isEmpty ? "장소" : noPoint.name)'는 좌표가 없어 사진에 위치가 기록되지 않아요. 롤 화면에서 장소를 검색해 지정할 수 있어요.",
-                          systemImage: "mappin.slash")
-                        .font(.footnote).foregroundStyle(.orange)
+                    LabeledContent("위치가 들어가는 사진", value: "\(frames)장 중 \(timeline.filter { $0.location?.point != nil }.count)장")
+                    if let gap { Button("위치 넣기", systemImage: "mappin.and.ellipse") { fillingGap = gap } }
+                } header: {
+                    Text("장소")
+                } footer: {
+                    if let gap { Text(gap.message).foregroundStyle(.orange) }
                 }
             }
             if let outOfRange = roll.locations.first(where: { $0.startFrame > frames }) {
@@ -420,27 +425,14 @@ struct ImportFlowView: View {
 
 struct RollRow: View {
     let roll: RollItem
-    @State private var cover: CGImage?
 
     var body: some View {
         HStack(spacing: 12) {
             // 스캔이 있으면 대표 사진, 없으면 필름통 (필름 이름은 옆에 있다)
             // 바둑판형 표지와 같은 가로 비율·모서리. 필름통도 같은 칸에 두어 글 시작이 맞는다
-            Group {
-                if let cover {
-                    Image(cgImage: cover).resizable().scaledToFill()
-                        .frame(width: 90, height: 60)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                } else {
-                    FilmCanisterView(stock: roll.film, format: roll.format, fill: true)
-                        .frame(width: 90, height: 60)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                }
-            }
-            .frame(width: 90, height: 60)
-            .task(id: roll.coverKey) {
-                cover = await roll.coverImage(maxPixel: 160)
-            }
+            RollCoverImage(roll: roll, maxPixel: 160)
+                .frame(width: 90, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(roll.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)

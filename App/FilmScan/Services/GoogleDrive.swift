@@ -636,7 +636,7 @@ enum DriveSync {
         // 다른 기기에서 고친 것을 먼저 받아 합친다 (안 받고 올리면 그 기기의 수정을 덮어쓴다)
         _ = try? await pull(context)
         let data = try WebFormat.export(from: context)
-        let key = contentKey(data)
+        let key = await Task.detached { contentKey(data) }.value   // 기록이 많으면 오래 걸려서 화면 스레드 밖에서
         if !force, key == UserDefaults.standard.string(forKey: pushedKey) {
             UserDefaults.standard.set(Date(), forKey: "filmscan.driveLast")   // 확인했고 같음
             return

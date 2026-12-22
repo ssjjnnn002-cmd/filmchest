@@ -41,7 +41,10 @@ struct RollSnapshot: Sendable {
     func frameTimeline(count: Int, offset: Int) -> [FrameInfo] {
         FrameTimeline.build(roll: roll, frameCount: count).map { info in
             guard let s = shots[info.frame - offset] else { return info }
-            return FrameInfo(frame: info.frame, date: s.date ?? info.date, timeZone: info.timeZone, location: s.place ?? info.location)
+            var place = s.place
+            // 컷에 이름만 있으면 같은 이름 장소의 위치를 쓴다
+            if let p = place, p.point == nil { place?.point = roll.locations.first { $0.name == p.name && $0.point != nil }?.point }
+            return FrameInfo(frame: info.frame, date: s.date ?? info.date, timeZone: info.timeZone, location: place ?? info.location)
         }
     }
 

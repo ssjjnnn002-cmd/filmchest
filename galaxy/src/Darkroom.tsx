@@ -10,8 +10,8 @@ const canMultiply = Platform.OS !== 'android' || Platform.Version >= 29
 /** 저장하는 동안: 암실 안전등 아래에서 인화지에 사진이 서서히 떠오르고, 다 끝나면 불이 켜진다.
  *  저장 속도와 상관없이 한 장씩 천천히 보여 주고, 빠르면 가장 최근에 저장된 컷으로 건너뛴다.
  *  사진을 보여 줄 수 없으면(TIFF 등) 가운데에 몇 %인지 크게 띄운다. 까만 화면만 남지 않게 */
-export function DarkroomSave({ frames, done, total, finished, onLightsOn }: {
-  frames: string[]; done: number; total: number; finished: boolean; onLightsOn: () => void
+export function DarkroomSave({ frames, done, total, finished, onLightsOn, label = '사진 저장 중' }: {
+  frames: string[]; done: number; total: number; finished: boolean; onLightsOn: () => void; label?: string
 }) {
   const [phase, setPhase] = useState<'dark' | 'safelight' | 'lights'>('dark')
   /** 지금 보이는 인화지와, 뒤에서 읽는 중인 다음 컷. 다 읽힌 다음에 바꿔야 저장이 바쁠 때 빈 화면이 되지 않는다 */
@@ -86,7 +86,7 @@ export function DarkroomSave({ frames, done, total, finished, onLightsOn }: {
         <View pointerEvents="none" style={{ position: 'absolute', bottom: 48, width: Math.min(width * 0.56, 260), alignItems: 'center', gap: 10 }}>
           {phase !== 'lights' ? (
             <>
-              <Text style={{ fontSize: 17, fontWeight: '600', color: 'rgb(255,150,120)' }}>사진 저장 중</Text>
+              <Text style={{ fontSize: 17, fontWeight: '600', color: 'rgb(255,150,120)' }}>{label}</Text>
               <View style={{ alignSelf: 'stretch', height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.15)' }}>
                 <View style={{ width: `${count / Math.max(total, 1) * 100}%`, height: '100%', backgroundColor: 'rgb(255,150,120)' }} />
               </View>

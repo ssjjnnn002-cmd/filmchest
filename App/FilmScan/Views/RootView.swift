@@ -18,9 +18,10 @@ struct RootView: View {
     /// 기록이 바뀌면 잠깐 기다렸다가 드라이브·폴더에 올린다 (연달아 고칠 땐 한 번만)
     @State private var syncTask: Task<Void, Never>?
     /// 앱을 보고 있는 동안 다른 기기(웹·갤럭시)에서 고친 기록을 가끔 받아 온다
-    @State private var pullTimer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+    @State private var pullTimer = Timer.publish(every: 60, on: .main, in: .default).autoconnect()
     /// 다른 기기에서 고친 기록을 거의 바로 받도록 5초마다 확인 (드라이브 파일이 바뀌었을 때만 받는다)
-    @State private var quickTimer = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+    /// .default: 스크롤하는 동안에는 돌지 않는다 (스크롤 중에 저장·맞추기가 끼어들면 화면이 멈칫한다)
+    @State private var quickTimer = Timer.publish(every: 5, on: .main, in: .default).autoconnect()
 
     private var loadedCount: Int { rolls.filter { $0.deletedAt == nil && $0.status == .loaded }.count }
     private var pendingCount: Int { rolls.filter { $0.deletedAt == nil && ($0.status == .finished || $0.status == .atLab) }.count }
@@ -32,6 +33,8 @@ struct RootView: View {
         syncTask = Task {
             defer { if let awake { BackgroundUpload.endSync(awake) } }
             if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            // 스크롤 중이면 멈춘 뒤에 올린다 (뒤로 갈 때는 기다리지 않는다)
+            while !keepAwake, !Task.isCancelled, RunLoop.main.currentMode == .tracking { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled, !Store.isSample else { return }
             _ = try? AutoBackup.run(context)
             guard GoogleAuth.isConnected else { return }

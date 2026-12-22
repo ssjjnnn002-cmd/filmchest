@@ -1,9 +1,30 @@
-// 웹 ui/GallerySave.tsx — 롤 사진을 갤러리에 저장. 안 되면 같은 버튼이 파일 저장으로 바뀐다.
+// 롤 사진을 갤러리에 저장 (웹 ui/GallerySave.tsx 자리). 갤러리 앱에 바로 넣고, 안 되면 이유와 할 일을 알려 준다
 import { useEffect, useState } from 'react'
-import { rollImageFiles, rollZip } from './scan'
-import { rollAlbumName, rollGalleryIds, saveImagesToGallery } from './gallery'
+import { refreshRollPhotoMeta, rollImageFiles, rollZip } from './scan'
+import { removeFromGallery, rollAlbumName, rollGalleryIds, saveImagesToGallery, type GalleryResult } from './gallery'
 import { saveFileNow } from './platform'
-import { Btn } from './kit'
+import { openAppSettings } from './backup'
+import { Btn, Footnote } from './kit'
+
+const inFlight = new Set<string>()
+
+/** 롤 사진 전부를 그 롤 앨범에 넣는다. old: 예전에 넣은 사진 (있으면 지우고 새로 넣어 두 장씩 생기지 않게) */
+export async function saveRollToGallery(rollId: string, title: string, old: string[], onProgress?: (done: number, total: number) => void): Promise<GalleryResult & { total: number; album: string }> {
+  const files = await rollImageFiles(rollId)
+  const album = await rollAlbumName(rollId, `필름함 ${title}`)
+  if (inFlight.has(rollId)) return { saved: 0, denied: false, total: files.length, album }
+  inFlight.add(rollId)
+  try {
+    if (old.length && !(await removeFromGallery(old))) return { saved: 0, denied: false, total: files.length, album, error: '예전 사진을 바꾸도록 허용해 주세요' }
+    return { ...(await saveImagesToGallery(files, album, onProgress)), total: files.length, album }
+  } finally { inFlight.delete(rollId) }
+}
+
+/** 저장한 결과를 알리는 말 */
+export const galleryMessage = (r: GalleryResult & { total: number }) =>
+  r.denied ? '설정에서 사진 권한을 허용해 주세요'
+    : !r.saved ? `갤러리에 저장하지 못했어요${r.error ? `. ${r.error}` : ''}`
+      : r.saved < r.total ? `${r.total}장 중 ${r.saved}장만 갤러리에 저장했어요` : `갤러리에 ${r.saved}장 저장했어요`
 
 export function RollGalleryButton({ rollId, title, onToast, block }: {
   rollId: string
@@ -11,41 +32,45 @@ export function RollGalleryButton({ rollId, title, onToast, block }: {
   onToast: (message: string) => void
   block?: boolean
 }) {
-  const [files, setFiles] = useState<{ uri: string; name: string; key: string }[] | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [wantFile, setWantFile] = useState(false)
+  const [busy, setBusy] = useState<string>()
+  const [failed, setFailed] = useState<GalleryResult>()
+  const [album, setAlbum] = useState<string>()
 
-  useEffect(() => {
-    let cancel = false
-    rollImageFiles(rollId).then((list) => { if (!cancel) setFiles(list) })
-    return () => { cancel = true }
-  }, [rollId])
-
-  if (wantFile) {
-    const name = `${title}.zip`.replace(/[/\\:]/g, '-')
-    return (
-      <Btn label={busy ? '묶는 중…' : '사진 파일로 저장'} icon="download" kind="primary" block={block} disabled={busy} onPress={async () => {
-        setBusy(true)
-        try { await saveFileNow(name, await rollZip({ id: rollId }), 'application/zip') } finally { setBusy(false) }
-      }} />
-    )
-  }
+  // 이미 넣어 둔 롤이면 어느 앨범인지 보여 준다
+  const check = () => rollGalleryIds(rollId).then(async (ids) => setAlbum(ids.length ? await rollAlbumName(rollId, `필름함 ${title}`) : undefined))
+  useEffect(() => { void check() }, [rollId])
 
   const save = async () => {
-    if (!files?.length) return
-    setBusy(true)
-    const r = await saveImagesToGallery(files, await rollAlbumName(rollId, `필름함 ${title}`.replace(/[/\\:]/g, '-').slice(0, 55)))
-    setBusy(false)
-    if (r.denied) { onToast('사진 저장을 허용해 주세요'); return }
-    if (!r.saved) {
-      setWantFile(true)
-      onToast('갤러리에 바로 넣지 못해서 사진 파일로 저장할게요.')
-      return
-    }
-    onToast(r.saved < files.length ? `${r.saved}장을 갤러리에 저장했어요` : '갤러리에 저장했어요')
+    setBusy('저장 중…')
+    try {
+      // 예전 버전에서 불러온 사진도 지금 기록(날짜·위치)으로 새로 쓴 뒤 넣는다
+      await refreshRollPhotoMeta(rollId)
+      const r = await saveRollToGallery(rollId, title, await rollGalleryIds(rollId), (d, t) => setBusy(`저장 중 ${d} / ${t}`))
+      setFailed(r.denied || !r.saved ? r : undefined)
+      onToast(galleryMessage(r))
+      await check()
+    } catch (e) {
+      setFailed({ saved: 0, denied: false, error: (e as Error).message })
+      onToast('갤러리에 저장하지 못했어요')
+    } finally { setBusy(undefined) }
+  }
+  const zip = async () => {
+    setBusy('묶는 중…')
+    try { await saveFileNow(`${title}.zip`.replace(/[/\\:]/g, '-'), await rollZip({ id: rollId }), 'application/zip') } finally { setBusy(undefined) }
   }
 
-  return <Btn label={busy ? '저장 중…' : '갤러리에 저장'} icon="download" kind="primary" block={block} disabled={!files?.length || busy} onPress={save} />
+  return (
+    <>
+      <Btn label={busy ?? (album ? '갤러리에 다시 저장' : '갤러리에 저장')} icon="download" kind="primary" block={block} disabled={!!busy} onPress={save} />
+      {failed ? (
+        <>
+          <Footnote warn>{failed.denied ? '사진 권한이 꺼져 있어 갤러리에 넣지 못했어요.' : `갤러리에 넣지 못했어요.${failed.error ? ` (${failed.error})` : ''}`}</Footnote>
+          {failed.denied ? <Btn label="설정 열기" kind="soft" block={block} onPress={() => { void openAppSettings() }} /> : null}
+          <Btn label="zip 파일로 내보내기" kind="soft" block={block} disabled={!!busy} onPress={zip} />
+        </>
+      ) : <Footnote>{album ? `갤러리 앱의 '${album}' 앨범에 있어요.` : '누르면 갤러리 앱에 앨범으로 들어가요.'}</Footnote>}
+    </>
+  )
 }
 
 /** 이 롤 사진을 갤러리에 저장해 둔 게 있는지 (롤 삭제 창에서 '갤러리 사진까지 삭제'를 보일 때) */

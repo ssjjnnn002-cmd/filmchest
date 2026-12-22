@@ -1,5 +1,5 @@
 // 자동 복사: web/src/core/timeline.ts (node scripts/sync-galaxy-core.mjs). 여기서 고치지 말 것.
-import type { LocationSegment, Roll, ShootingDay } from './types'
+import { uid, type GeoPoint, type LocationSegment, type Roll, type ShootingDay } from './types'
 
 export interface FrameInfo {
   frame: number
@@ -59,10 +59,26 @@ export function buildTimeline(roll: Pick<Roll, 'days' | 'locations' | 'loadedAt'
     if (!s) return info
     const at = s.at ? Date.parse(s.at) : NaN
     const location: LocationSegment | undefined = s.place
-      ? { id: `shot-${s.pos}`, startFrame: info.frame, name: s.place, point: s.lat != null && s.lon != null ? { latitude: s.lat, longitude: s.lon } : undefined }
+      ? { id: `shot-${s.pos}`, startFrame: info.frame, name: s.place, point: s.lat != null && s.lon != null ? { latitude: s.lat, longitude: s.lon } : roll.locations.find((l) => l.name === s.place && l.point)?.point }
       : info.location
     return { frame: info.frame, date: Number.isNaN(at) ? info.date : at, location }
   })
+}
+
+/** 사진에 위치가 안 들어가는 컷. name: 이름만 있고 위치를 모르는 장소 (없으면 장소 기록이 아예 없는 컷). 일부러 고른 '장소 미상'은 빼고 */
+export function locationGap(timeline: FrameInfo[]): { name?: string; count: number } | undefined {
+  const named = timeline.find((f) => f.location?.name && !f.location.point)?.location?.name
+  const count = timeline.filter((f) => (named ? f.location?.name === named && !f.location.point : !f.location)).length
+  return count ? { name: named, count } : undefined
+}
+
+/** 빈 위치 채우기: from 이름의 장소·컷 기록에 위치를 넣는다. from이 없으면 1번 컷부터의 장소로 넣는다 */
+export function fillLocation(roll: Pick<Roll, 'locations' | 'meterShots'>, from: string | undefined, name: string, point: GeoPoint): Pick<Roll, 'locations' | 'meterShots'> {
+  if (from === undefined) return { locations: [{ id: uid(), startFrame: 1, name, point }, ...roll.locations], meterShots: roll.meterShots }
+  return {
+    locations: roll.locations.map((l) => (l.name === from && !l.point ? { ...l, name, point } : l)),
+    meterShots: roll.meterShots?.map((s) => (s.place === from && (s.lat == null || s.lon == null) ? { ...s, place: name, lat: point.latitude, lon: point.longitude } : s)),
+  }
 }
 
 function spreadTimeline(roll: Pick<Roll, 'days' | 'locations' | 'loadedAt'>, frameCount: number): FrameInfo[] {

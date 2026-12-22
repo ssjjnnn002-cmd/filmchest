@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import type { Frame, GeoPoint, Lens, LocationSegment, Roll, ShootingDay } from '../core/types'
-import { buildTimeline } from '../core/timeline'
+import { buildTimeline, fillLocation, locationGap } from '../core/timeline'
 import { resolvedDays, setDays, setPlace, span } from '../core/rangeEdit'
 import { formatInfo, isSelfDev, rollShots, SELF_DEV, shotChoices, uid, type FilmFormat } from '../core/types'
 import { Confirm, Icon, Sheet, rollCameraFormat, sortedLocations, toInputDate, toInputDateTime } from '../ui/common'
@@ -214,6 +214,33 @@ export function DayEdit({ roll, day, onClose }: { roll: Roll; day?: ShootingDay;
 }
 
 /** 장소 추가/수정: 필름 띠에서 컷 범위를 고르고 그 컷들의 장소를 정한다 (장소 미상도) */
+/** 사진에 위치가 안 들어가는 컷이 있으면 알리고, 그 자리에서 위치를 넣는다 (갤럭시와 같음) */
+export function LocationGap({ roll, count, onSaved }: { roll: Roll; count: number; onSaved?: (patch: Pick<Roll, 'locations' | 'meterShots'>) => void }) {
+  const gap = locationGap(buildTimeline(roll, count))
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [point, setPoint] = useState<GeoPoint>()
+  if (!gap) return null
+  return (
+    <>
+      <p className="footnote warn">{gap.name ? `${gap.count}장은 '${gap.name}'의 위치를 몰라서 사진에 장소가 안 들어가요.` : `${gap.count}장은 장소 기록이 없어서 사진에 장소가 안 들어가요.`}</p>
+      <button className="btn soft block" onClick={() => { setName(gap.name ?? ''); setPoint(undefined); setOpen(true) }}><Icon name="pin" size={18} /> 위치 넣기</button>
+      {open && (
+        <Sheet title="위치 넣기" onClose={() => setOpen(false)}
+          right={<button className="btn ghost" disabled={!point} onClick={async () => {
+            if (!point) return
+            const patch = fillLocation(roll, gap.name, name.trim() || gap.name || '현재 위치', point)
+            await db.rolls.update(roll.id, patch)
+            onSaved?.(patch)
+            setOpen(false)
+          }}><b>저장</b></button>}>
+          <PlacePicker name={name} point={point} onChange={(n, p) => { setName(n); setPoint(p) }} />
+        </Sheet>
+      )}
+    </>
+  )
+}
+
 export function PlaceEdit({ roll, segment, onClose }: { roll: Roll; segment?: LocationSegment; onClose: () => void }) {
   const f = useRollFrames(roll)
   const init = useMemo((): [number, number] => {

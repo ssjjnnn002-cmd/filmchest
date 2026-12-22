@@ -20,7 +20,7 @@ import { Confirm, Menu, Sheet, SheetBtn } from '../overlay'
 import { features } from '../core/features'
 import { RollGalleryButton, useRollInGallery } from '../GallerySave'
 import { useTheme } from '../theme'
-import { DayEdit, LabDropOff, LabField, LensChangeEdit, PlaceEdit, rememberLab, ShotsField } from './Editors'
+import { DayEdit, LabDropOff, LabField, LensChangeEdit, LocationGap, PlaceEdit, rememberLab, ShotsField } from './Editors'
 import { RollProjects } from './Projects'
 import { CustomFilmEdit } from './CustomFilmEdit'
 import { FilmPicker } from '../FilmPickGrid'
@@ -152,13 +152,14 @@ export function RollDetail({ id }: { id: string }) {
       {roll.status === 'atLab' ? <Section foot={isSelfDev(roll) ? '스캔한 사진이나 zip을 골라요.' : '현상소에서 받은 zip이나 사진을 골라요.'}><ScanButton rollId={id} big /></Section> : null}
 
       {roll.status === 'imported' && frames.length > 0 ? (
-        <Section foot="갤러리에 저장을 누르면 사진 앱에 바로 들어가요.">
+        <Section>
           <SheetViewBar sheetMode={sheetMode} onMode={setSheetModePref} loupe={sheetLoupe} onLoupe={setSheetLoupe} />
           {sheetMode ? <InlineContactSheet roll={roll} frames={frames} loupe={sheetLoupe} /> : <FilmStrip roll={roll} frames={frames} onSelect={setViewing} />}
           <View style={{ gap: 10 }}>
             <Btn label="밀착 인화지 내보내기" icon="download" kind="soft" onPress={() => setSheet(true)} />
             {features.framePrint ? <Btn label="프레임 만들기" icon="photos" kind="soft" onPress={() => setFramePrint(true)} /> : null}
             <RollGalleryButton rollId={roll.id} title={rollTitle(roll, camera)} onToast={nav.toast} block />
+            <LocationGap roll={roll} count={frames.length} />
           </View>
         </Section>
       ) : null}

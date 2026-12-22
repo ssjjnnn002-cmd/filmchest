@@ -132,3 +132,69 @@ struct PlacePickerSection: View {
         }
     }
 }
+
+/// 사진에 위치가 안 들어가는 컷. name: 이름만 있고 위치를 모르는 장소 (없으면 장소 기록이 아예 없는 컷). 일부러 고른 '장소 미상'은 뺀다
+struct LocationGap: Identifiable {
+    let name: String?
+    let count: Int
+    var id: String { name ?? "" }
+
+    init?(_ timeline: [FrameInfo]) {
+        let named = timeline.first { $0.location.map { !$0.name.isEmpty && $0.point == nil } ?? false }?.location?.name
+        name = named
+        count = timeline.filter { info in
+            guard let named else { return info.location == nil }
+            return info.location?.name == named && info.location?.point == nil
+        }.count
+        if count == 0 { return nil }
+    }
+
+    var message: String {
+        if let name { return "\(count)장은 '\(name)'의 위치를 몰라서 사진에 장소가 안 들어가요." }
+        return "\(count)장은 장소 기록이 없어서 사진에 장소가 안 들어가요."
+    }
+}
+
+/// 빈 위치 채우기 (웹·갤럭시 LocationGap과 같음)
+struct LocationFillView: View {
+    let roll: RollItem
+    let gap: LocationGap
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var point: GeoPoint?
+
+    var body: some View {
+        NavigationStack {
+            Form { PlacePickerSection(name: $name, point: $point) }
+                .navigationTitle("위치 넣기")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button("저장", action: save).disabled(point == nil) }
+                }
+        }
+        #if os(macOS)
+        .frame(minWidth: 460, minHeight: 420)
+        #endif
+    }
+
+    private func save() {
+        guard let point else { return }
+        let title = name.nilIfBlank ?? gap.name ?? "현재 위치"
+        if let from = gap.name {
+            roll.locations = roll.locations.map { l in
+                guard l.name == from, l.point == nil else { return l }
+                var l = l; l.name = title; l.point = point; return l
+            }
+            roll.meterShots = roll.meterShots.map { s in
+                guard s.place == from, s.lat == nil || s.lon == nil else { return s }
+                var s = s; s.place = title; s.lat = point.latitude; s.lon = point.longitude; return s
+            }
+        } else {
+            roll.locations.insert(LocationSegment(startFrame: 1, name: title, point: point), at: 0)
+        }
+        dismiss()
+    }
+}

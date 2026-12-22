@@ -192,7 +192,7 @@ struct CameraImageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: data?.count) {
             guard let data else { image = nil; return }
-            image = await Task.detached { ImageThumbnail.make(data: data, maxPixel: 900) }.value
+            image = await ThumbCache.image(data: data, maxPixel: 900)
         }
     }
 }

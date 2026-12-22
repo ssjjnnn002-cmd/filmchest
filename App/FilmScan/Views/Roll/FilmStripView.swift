@@ -83,7 +83,7 @@ private struct FrameThumb: View {
         }
         .task(id: data) {
             guard let data else { return }
-            image = await Task.detached { ImageThumbnail.make(data: data, maxPixel: 400) }.value
+            image = await ThumbCache.image(data: data, maxPixel: 400)
         }
     }
 }

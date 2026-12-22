@@ -11,42 +11,73 @@ const savedMap = (): Saved => { try { return JSON.parse(getPref('galleryAssets',
 
 const galleryOk = (name: string) => /\.(jpe?g|png|heic|heif|webp)$/i.test(name)
 
-/** 이름(01.jpg …)을 붙인 복사본을 사진 앱의 앨범에 넣는다 (아이폰 앱처럼 앨범으로 정리) */
-export async function saveImagesToGallery(items: { uri: string; name: string; key?: string }[], album = '필름함') {
+/** 앨범 이름에 쓸 수 있는 글자만 (저장 도구가 글자·숫자·빈칸·-·_ 말고는 거절한다) */
+const albumSafe = (name: string) => name.replace(/(\d)\.(?=\d)/g, '$1-').replace(/\s*[·/\\:]\s*/g, ' - ').replace(/[^\p{L}\p{N}_ -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim() || '필름함'
+
+const assetNo = (a: MediaLibrary.Asset) => Number(a.id.split('/').pop()) || 0
+
+export interface GalleryResult { saved: number; denied: boolean; error?: string }
+
+/** 이름(01.jpg …)을 붙인 복사본을 사진 앱의 앨범에 바로 넣는다 (아이폰 앱처럼 앨범으로 정리) */
+export async function saveImagesToGallery(items: { uri: string; name: string; key?: string }[], album = '필름함', onProgress?: (done: number, total: number) => void): Promise<GalleryResult> {
   const perm = await MediaLibrary.requestPermissionsAsync(true)
   if (!perm.granted) return { saved: 0, denied: true }
   const dir = folder('gallery-out')
-  let saved = 0
+  const title = albumSafe(album)
+  const list = items.filter((x) => galleryOk(x.name))
   const map = savedMap()
-  for (const it of items.filter((x) => galleryOk(x.name))) {
+  let saved = 0
+  let error: string | undefined = list.length < items.length ? '갤러리에 넣을 수 없는 형식(TIFF 등)의 사진이 있어요' : undefined
+  let target = await MediaLibrary.Album.get(title).catch(() => null)
+  for (const it of list) {
+    const out = new File(dir, it.name.replace(/[/\\:]/g, '-'))
     try {
-      const out = new File(dir, it.name.replace(/[/\\:]/g, '-'))
       if (out.exists) out.delete()
-      new File(it.uri).copy(out)
-      const asset = await MediaLibrary.createAssetAsync(out.uri)
-      out.delete()
-      if (it.key) map[it.key] = { id: asset.id, album }
-      try {
-        const found = await MediaLibrary.getAlbumAsync(album)
-        if (found) await MediaLibrary.addAssetsToAlbumAsync([asset], found, false)
-        else await MediaLibrary.createAlbumAsync(album, asset, false)
-      } catch { /* 앨범 정리만 실패하면 사진은 그대로 저장돼 있다 */ }
+      new File(it.uri).copySync(out)
+      let asset: MediaLibrary.Asset | undefined
+      if (target) asset = await MediaLibrary.Asset.create(out.uri, target)
+      else {
+        // 새 앨범은 첫 사진과 함께 만든다. 방금 넣은 사진 = 번호가 가장 큰 것
+        target = await MediaLibrary.Album.create(title, [out.uri])
+        asset = (await target.getAssets()).sort((a, b) => assetNo(b) - assetNo(a))[0]
+      }
+      if (it.key && asset) map[it.key] = { id: asset.id, album }
       saved += 1
-    } catch { /* 한 장 실패는 건너뛴다 */ }
+    } catch (e) {
+      error = (e as Error).message
+      console.warn('갤러리 저장', error)
+    }
+    try { if (out.exists) out.delete() } catch { /* 다음에 덮어쓴다 */ }
+    onProgress?.(saved, items.length)
   }
   setPref('galleryAssets', JSON.stringify(map))
-  return { saved, denied: false }
+  return { saved, denied: false, error: saved < items.length ? error : undefined }
+}
+
+/** 갤러리에 아직 남아 있는 사진만 (직접 지운 사진은 뺀다) */
+async function alive(ids: string[]) {
+  const out: MediaLibrary.Asset[] = []
+  for (const id of ids) {
+    const a = new MediaLibrary.Asset(id)
+    if (await a.getFilename().then((n) => !!n, () => false)) out.push(a)
+  }
+  return out
+}
+
+/** 갤러리 사진 지우기 (안드로이드가 한 번 묻는다). 지웠거나 이미 없으면 true */
+export async function removeFromGallery(ids: string[]) {
+  const assets = await alive(ids)
+  if (!assets.length) return true
+  return MediaLibrary.Asset.delete(assets).then(() => true, () => false)
 }
 
 /** 갤러리에 저장해 둔 컷을 새 파일로 바꿔 넣는다 (예전 사진은 지운다 — 안드로이드가 한 번 묻는다). 바꾼 장 수 */
 export async function replaceInGallery(items: { uri: string; name: string; key: string }[]) {
   const map = savedMap()
-  const todo = items.filter((it) => map[it.key])
+  const live = new Set((await alive(items.map((it) => map[it.key]?.id).filter((id): id is string => !!id))).map((a) => a.id))
+  const todo = items.filter((it) => map[it.key] && live.has(map[it.key].id))
   if (!todo.length) return 0
-  const perm = await MediaLibrary.requestPermissionsAsync(false)
-  if (!perm.granted) return 0
-  const removed = await MediaLibrary.deleteAssetsAsync(todo.map((it) => map[it.key].id)).catch(() => false)
-  if (!removed) return 0
+  if (!(await removeFromGallery([...live]))) return 0
   let n = 0
   for (const album of [...new Set(todo.map((it) => map[it.key].album))]) {
     const r = await saveImagesToGallery(todo.filter((it) => map[it.key].album === album), album)
@@ -59,14 +90,15 @@ export async function replaceInGallery(items: { uri: string; name: string; key: 
 type RollAlbums = Record<string, string>
 const rollAlbums = (): RollAlbums => { try { return JSON.parse(getPref('galleryRollAlbums', '{}')) as RollAlbums } catch { return {} } }
 
-/** 이 롤의 갤러리 앨범 이름. 처음이면 같은 이름 앨범이 있을 때 "(2)"처럼 번호를 붙여 새로 정한다 */
+/** 이 롤의 갤러리 앨범 이름. 처음이면 같은 이름 앨범이 있을 때 "2"처럼 번호를 붙여 새로 정한다 */
 export async function rollAlbumName(rollId: string, base: string) {
   const map = rollAlbums()
   if (map[rollId]) return map[rollId]
   const taken = new Set(Object.values(map))
-  const exists = async (name: string) => taken.has(name) || !!(await MediaLibrary.getAlbumAsync(name).catch(() => null))
+  base = albumSafe(base)
+  const exists = async (name: string) => taken.has(name) || !!(await MediaLibrary.Album.get(name).catch(() => null))
   let name = base
-  for (let n = 2; await exists(name); n++) name = `${base} (${n})`
+  for (let n = 2; await exists(name); n++) name = `${base} ${n}`
   map[rollId] = name
   setPref('galleryRollAlbums', JSON.stringify(map))
   return name
@@ -83,10 +115,7 @@ export async function rollGalleryIds(rollId: string) {
 export async function deleteRollFromGallery(rollId: string) {
   const ids = await rollGalleryIds(rollId)
   if (!ids.length) return true
-  const perm = await MediaLibrary.requestPermissionsAsync(false)
-  if (!perm.granted) return false
-  const removed = await MediaLibrary.deleteAssetsAsync(ids).catch(() => false)
-  if (!removed) return false
+  if (!(await removeFromGallery(ids))) return false
   const map = savedMap()
   const gone = new Set(ids)
   for (const k of Object.keys(map)) if (gone.has(map[k].id)) delete map[k]

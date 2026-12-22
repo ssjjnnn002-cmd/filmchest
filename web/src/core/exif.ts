@@ -74,10 +74,27 @@ function headEnd(data: Uint8Array) {
 }
 const headBinary = (data: Uint8Array) => bytesToBinary(data.subarray(0, headEnd(data)))
 
+/** 촬영 정보 칸을 표준대로 번호순으로 세운다. piexif는 촬영 정보·위치가 있는 자리를 맨 뒤에 적어서, 순서대로만 읽는 갤러리는 위치를 못 찾는다 */
+function sortTags(exif: string) {
+  const b = binaryToBytes(exif)
+  const T = 6 // "Exif\0\0" 다음부터가 기준 자리
+  const v = new DataView(b.buffer)
+  const sort = (at: number) => {
+    const n = v.getUint16(at)
+    const rows = Array.from({ length: n }, (_, i) => b.slice(at + 2 + i * 12, at + 14 + i * 12))
+    const tag = (r: Uint8Array) => (r[0] << 8) | r[1]
+    rows.sort((x, y) => tag(x) - tag(y)).forEach((r, i) => b.set(r, at + 2 + i * 12))
+    return rows.find((r) => tag(r) === 0x8769)
+  }
+  const sub = sort(T + 8)
+  if (sub) sort(T + new DataView(sub.buffer).getUint32(8))
+  return bytesToBinary(b)
+}
+
 /** 앞부분만 새 촬영 정보로 바꾸고 그림 데이터는 그대로 붙인다 */
 function insertExif(exif: string, data: Uint8Array) {
   const end = headEnd(data)
-  const head = binaryToBytes(piexif.insert(exif, bytesToBinary(data.subarray(0, end))))
+  const head = binaryToBytes(piexif.insert(sortTags(exif), bytesToBinary(data.subarray(0, end))))
   const out = new Uint8Array(head.length + data.length - end)
   out.set(head)
   out.set(data.subarray(end), head.length)
@@ -191,6 +208,7 @@ export function writeMeta(data: Uint8Array, m: FrameMeta): Uint8Array {
   if (m.rollId) ex.Exif[E.UserComment] = `ASCII\0\0\0filmchest:${m.rollId}:${m.frame}`
   if (m.replace) ex.GPS = {}
   if (m.point) {
+    ex.GPS[G.GPSVersionID] = [2, 3, 0, 0] // 표준에서 꼭 넣으라는 표시. 없으면 위치를 읽지 않는 갤러리가 있다
     ex.GPS[G.GPSLatitudeRef] = m.point.latitude >= 0 ? 'N' : 'S'
     ex.GPS[G.GPSLatitude] = toDMS(m.point.latitude)
     ex.GPS[G.GPSLongitudeRef] = m.point.longitude >= 0 ? 'E' : 'W'

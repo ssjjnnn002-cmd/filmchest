@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildTimeline, startFrames } from './timeline'
+import { buildTimeline, fillLocation, locationGap, startFrames } from './timeline'
 import { decodeFileName, naturalCompare, readZip } from './zip'
 import { readMeta, readScanner, writeMeta, scannerName } from './exif'
 import { exposureText, formatComp, meterFrameTitle, meterProgress, meterShotAt, meterShotMeta, meterShotsByOrder, meterShotsInScan } from './meter'
@@ -18,6 +18,19 @@ describe('timeline', () => {
   it('evenly splits days without start frames', () => {
     const days = [0, 1, 2].map((i) => ({ id: `${i}`, startedAt: day(`2026-09-0${i + 1}T10:00:00`) }))
     expect(startFrames(days, 36)).toEqual([1, 13, 25])
+  })
+
+  it('finds frames without a position and fills them', () => {
+    const point = { latitude: 37.5, longitude: 127 }
+    const roll = { loadedAt: 0, days: [], locations: [{ id: '1', startFrame: 3, name: '일원동' }], meterShots: [{ pos: 5, place: '일원동' } as MeterShot] }
+    expect(locationGap(buildTimeline(roll, 6))).toEqual({ name: '일원동', count: 4 })
+    const named = { ...roll, ...fillLocation(roll, '일원동', '일원동', point) }
+    expect(buildTimeline(named, 6)[4].location?.point).toEqual(point)
+    expect(locationGap(buildTimeline(named, 6))).toEqual({ name: undefined, count: 2 })
+    const all = { ...named, ...fillLocation(named, undefined, '집', point) }
+    expect(locationGap(buildTimeline(all, 6))).toBeUndefined()
+    // 일부러 고른 장소 미상은 묻지 않는다
+    expect(locationGap(buildTimeline({ ...roll, meterShots: [], locations: [{ id: '1', startFrame: 1, name: '' }] }, 6))).toBeUndefined()
   })
 
   it('assigns dates and places per frame in increasing order', () => {
@@ -78,6 +91,12 @@ describe.runIf(hasSample)('real lab zip', () => {
     expect(m.lens).toBe('MD 50mm f/1.7')
     expect(m.iso).toBe(400)
     expect(m.latRef).toBe('N')
+    // 촬영 정보 칸은 번호순 (위치 칸이 뒤로 밀리면 못 읽는 갤러리가 있다)
+    const at = Buffer.from(out).indexOf('Exif\0\0') + 6
+    const v = new DataView(out.buffer, out.byteOffset + at)
+    const tags = Array.from({ length: v.getUint16(8) }, (_, i) => v.getUint16(10 + i * 12))
+    expect(tags).toEqual([...tags].sort((a, b) => a - b))
+    expect(tags).toContain(0x8825)
     expect(m.caption).toBe('Ilford HP5 Plus · 1/39 · 망원동 · 산책 · 동네현상소 · Noritsu · EZ Controller')
     // 스캔일은 그대로
     expect(m.dateTimeDigitized).toBe(readMeta(files[0].data).dateTimeDigitized)

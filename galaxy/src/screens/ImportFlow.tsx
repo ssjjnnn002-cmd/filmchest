@@ -20,9 +20,10 @@ import { importScans, readFiles } from '../scan'
 import { DarkroomSave } from '../Darkroom'
 import { clearFolder } from '../files'
 import { RollRow } from '../RollRow'
-import { RollGalleryButton } from '../GallerySave'
+import { galleryMessage, RollGalleryButton, saveRollToGallery } from '../GallerySave'
+import { rollGalleryIds } from '../gallery'
 import { useTheme } from '../theme'
-import { LabField, rememberLab } from './Editors'
+import { LabField, LocationGap, rememberLab } from './Editors'
 import { features } from '../core/features'
 import { suggestRolls } from '../core/rollMatch'
 import { nameHints, type NameHints } from '../core/nameHints'
@@ -41,7 +42,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
   const [roll, setRoll] = useState<Roll>()
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   /** 암실 저장 효과: 컷 이미지와 다 됐는지, 다 되면 넘어갈 곳 */
-  const [darkroom, setDarkroom] = useState<{ frames: string[]; finished: boolean; then?: () => void }>()
+  const [darkroom, setDarkroom] = useState<{ frames: string[]; finished: boolean; label?: string; then?: () => void }>()
   // 가져온 파일 이름 (폴더면 폴더 이름, 여러 개면 "첫 이름 외 n개")
   const folderName = files[0]?.name.includes('/') ? files[0].name.split('/')[0] : undefined
   const fileName = folderName || (files.length > 1 ? `${files[0].name} 외 ${files.length - 1}개` : files[0]?.name)
@@ -90,10 +91,17 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
       // 상세 기록한 컷은 그 컷에 끼운 렌즈
       const lensAt = (frame: number) => { const id = meterShotAt(roll.meterShots, frame, meterOffset)?.lensId ?? lensIdAt(roll, frame); return id ? lensMap.get(id) : undefined }
       // 프리와인딩: 마지막 파일이 1번 컷
+      // 다시 불러온 롤이면 갤러리에 넣어 둔 예전 사진 (새 사진으로 바꾼다)
+      const old = await rollGalleryIds(roll.id)
       const updated = await importScans(reversed ? reversedSet(set) : set, roll, camera, lensAt, setProgress, meterOffset, true)
       setRoll(updated)
+      // 이어서 갤러리에도 넣는다 (따로 누르지 않아도 되게, 아이폰과 같음). 못 넣어도 롤은 저장돼 있고, 롤 화면에서 다시 할 수 있다
+      setProgress({ done: 0, total: set.files.length })
+      setDarkroom((d) => d && { ...d, label: '갤러리에 넣는 중' })
+      const message = await saveRollToGallery(updated.id, rollTitle(updated, camera), old, (done, total) => setProgress({ done, total }))
+        .then(galleryMessage, () => '롤 보관함에 기록했어요. 갤러리에는 넣지 못했어요')
       // 불이 켜지면 롤 화면으로
-      setDarkroom((d) => d && { ...d, finished: true, then: () => { clearFolder('scan-tmp'); nav.toast('롤 보관함에 기록했어요'); nav.showRoll(updated.id); onClose() } })
+      setDarkroom((d) => d && { ...d, finished: true, then: () => { clearFolder('scan-tmp'); nav.toast(message); nav.showRoll(updated.id); onClose() } })
     } catch (e) {
       clearFolder('scan-tmp')
       setDarkroom(undefined)
@@ -134,7 +142,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
 
       {roll && set && phase === 'confirm' ? (
         <Confirmation roll={roll} sets={sets} setIndex={setIndex} onSetIndex={setSetIndex} scanner={scanner}
-          onChangeRoll={rollId ? undefined : () => setPhase('pick')} onSave={save} />
+          onChangeRoll={rollId ? undefined : () => setPhase('pick')} onRoll={setRoll} onSave={save} />
       ) : null}
 
       {phase === 'saving' ? (
@@ -144,12 +152,12 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
         </Empty>
       ) : null}
 
-      {darkroom ? <DarkroomSave frames={darkroom.frames} done={progress.done} total={progress.total} finished={darkroom.finished} onLightsOn={() => darkroom.then?.()} /> : null}
+      {darkroom ? <DarkroomSave frames={darkroom.frames} done={progress.done} total={progress.total} finished={darkroom.finished} label={darkroom.label} onLightsOn={() => darkroom.then?.()} /> : null}
 
       {phase === 'done' && roll ? (
         <Empty icon="" title={`${roll.frameCount}장 기록 완료`}>
           <View style={{ marginBottom: 4 }}><Canister film={rollFilm(roll)} size={110} /></View>
-          <EmptyText>롤 보관함에 기록했어요. 갤러리에 저장을 누르면 사진 앱에 바로 들어가요.</EmptyText>
+          <EmptyText>롤 보관함에 기록했어요. 갤러리 앱에서도 볼 수 있어요.</EmptyText>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
             <RollGalleryButton rollId={roll.id} title={rollTitle(roll, saveCamera)} onToast={nav.toast} />
             <Btn label="롤 보기" onPress={() => { onClose(); nav.setTab('rolls'); nav.push({ type: 'roll', id: roll.id }, 'rolls') }} />
@@ -190,9 +198,9 @@ function ranges(timeline: FrameInfo[], key: (f: FrameInfo) => string) {
   return out.map((r) => ({ label: r.key, frames: r.start === r.end ? `${r.start}번` : `${r.start}–${r.end}번` }))
 }
 
-function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll, onSave }: {
+function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll, onRoll, onSave }: {
   roll: Roll; sets: ScanResult['primary'][]; setIndex: number; onSetIndex: (i: number) => void; scanner?: string
-  onChangeRoll?: () => void; onSave: (meterOffset: number, reversed: boolean) => void
+  onChangeRoll?: () => void; onRoll: (r: Roll) => void; onSave: (meterOffset: number, reversed: boolean) => void
 }) {
   const c = useTheme()
   const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
@@ -203,7 +211,8 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
   const count = sets[setIndex].files.length
   const unknownDate = roll.isArchive && roll.days.length === 0
   const timeline = buildTimeline(roll, count)
-  const noPoint = roll.locations.find((l) => !l.point && l.name)
+  // 사진에 위치가 몇 장 들어가는지
+  const located = timeline.filter((f) => f.location?.point).length
   const outOfRange = roll.locations.find((l) => l.startFrame > count)
   const line = (label: string, value: string, key?: string) => <Row key={key ?? label} static value={value}><RowText>{label}</RowText></Row>
   return (
@@ -249,18 +258,19 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
         </Section>
       ) : null}
       <ExposureMap roll={roll} count={count} offset={offset} onOffset={setOffset} />
-      {roll.locations.length > 0 ? (
+      {count > 0 ? (
         <Section title="장소">
           <Group>
             {ranges(timeline, (f) => f.location?.name || '기록 없음').map((r) => line(r.label, r.frames, r.label + r.frames))}
+            {line('위치가 들어가는 사진', `${count}장 중 ${located}장`)}
           </Group>
-          {noPoint ? <Footnote warn>'{noPoint.name || '장소'}'는 좌표가 없어 사진에 위치가 기록되지 않아요. 롤 화면에서 좌표를 넣을 수 있어요.</Footnote> : null}
+          <LocationGap roll={roll} count={count} onSaved={(p) => onRoll({ ...roll, ...p })} />
           {outOfRange ? <Footnote warn>'{outOfRange.name}'는 {outOfRange.startFrame}번부터로 기록했는데 스캔은 {count}장이에요.</Footnote> : null}
         </Section>
       ) : null}
       {scanner ? <Footnote>스캐너: {scanner}</Footnote> : null}
-      <View style={{ marginTop: 8 }}><Btn label={`${count}장에 촬영 정보 기록하기`} kind="primary" block onPress={() => onSave(offset, reversed)} /></View>
-      <View style={{ marginTop: 8, alignItems: 'center' }}><Footnote>사진은 이 기기 안에서만 처리돼요. 어디에도 올라가지 않아요.</Footnote></View>
+      <View style={{ marginTop: 8 }}><Btn label={`${count}장 갤러리에 저장`} kind="primary" block onPress={() => onSave(offset, reversed)} /></View>
+      <View style={{ marginTop: 8, alignItems: 'center' }}><Footnote>날짜·장소·카메라를 사진에 넣어 저장해요. 사진은 이 기기 안에서만 처리돼요.</Footnote></View>
     </>
   )
 }

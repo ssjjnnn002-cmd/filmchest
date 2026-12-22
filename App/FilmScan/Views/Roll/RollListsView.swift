@@ -546,6 +546,7 @@ struct RollsView: View {
             }
             .background(Theme.paper)
             .navigationTitle("롤 보관함")
+            .task(id: "\(mode.rawValue)|\(rolls.count)") { await warmCovers() }
             .navigationDestination(for: RollItem.self) { RollDetailView(roll: $0) }
             .navigationDestination(for: ProjectRoute.self) { ProjectRouteView(route: $0) }
             .sheet(item: $filing) { RollProjectsPicker(roll: $0) }
@@ -603,6 +604,17 @@ struct RollsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+        }
+    }
+
+    /// 화면을 연 뒤 아래쪽 롤 사진도 미리 하나씩 줄여 둔다 (처음 내릴 때도 끊기지 않게)
+    private func warmCovers() async {
+        try? await Task.sleep(for: .milliseconds(600))
+        for roll in rolls.prefix(120) {
+            guard !Task.isCancelled else { return }
+            guard roll.modelContext != nil, roll.deletedAt == nil else { continue }
+            _ = await roll.coverImage(maxPixel: mode == .gallery ? 500 : 160)
+            try? await Task.sleep(for: .milliseconds(8))
         }
     }
 
@@ -878,19 +890,11 @@ enum RollGrouping: String, CaseIterable, Identifiable {
 /// 롤 그리드 카드: 첫 컷(없으면 필름 통) + 필름 + 날짜
 struct RollGridCard: View {
     let roll: RollItem
-    @State private var cover: CGImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                Theme.filmBase
-                if let cover {
-                    Image(cgImage: cover).resizable().scaledToFill()
-                } else {
-                    // 사진이 없으면 상자 그림을 썸네일처럼 꽉 채운다
-                    FilmCanisterView(stock: roll.film, format: roll.format, fill: true)
-                }
-            }
+            // 사진이 없으면 상자 그림을 썸네일처럼 꽉 채운다
+            RollCoverImage(roll: roll, maxPixel: 500)
             .frame(height: 104)
             .frame(maxWidth: .infinity)
             .clipped()
@@ -915,9 +919,6 @@ struct RollGridCard: View {
         }
         .padding(10)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
-        .task(id: roll.coverKey) {
-            cover = await roll.coverImage(maxPixel: 500)
-        }
     }
 }
 
