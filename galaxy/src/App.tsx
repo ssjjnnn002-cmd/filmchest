@@ -415,7 +415,7 @@ function TabBar({ tab, badge, onTab }: { tab: Tab; badge: Record<Tab, number>; o
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 14, paddingHorizontal: 20, alignItems: 'center' }}>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{
-        width: '100%', maxWidth: 420, height: 64, borderRadius: 32, overflow: 'hidden',
+        width: '100%', maxWidth: 420, height: 62, borderRadius: 31, overflow: 'hidden',
         borderWidth: 0.5, borderColor: c.glassLine, boxShadow: c.shadowGlass,
       }}>
         <Glass intensity={c.dark ? 48 : 36} tint={c.dark ? 'dark' : 'light'} style={{ flex: 1, backgroundColor: c.glass }}>
@@ -428,9 +428,9 @@ function TabBar({ tab, badge, onTab }: { tab: Tab; badge: Record<Tab, number>; o
               const on = t.id === tab
               return (
                 <Pressable key={t.id} onPress={() => onTab(t.id)} accessibilityLabel={t.label}
-                  style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
-                  <Icon name={t.icon} size={25} color={on ? c.safelight : c.ink} />
-                  <Text numberOfLines={1} style={{ fontSize: 10.5, fontWeight: '600', color: on ? c.safelight : c.ink }}>{t.label}</Text>
+                  style={({ pressed }) => ({ flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', gap: 0, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+                  <Icon name={t.icon} size={31} color={on ? c.safelight : c.ink} />
+                  <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: '600', color: on ? c.safelight : c.ink }}>{t.label}</Text>
                   {badge[t.id] > 0 ? (
                     <View style={{ position: 'absolute', top: 3, left: '50%', marginLeft: 6, minWidth: 19, height: 19, paddingHorizontal: 5, borderRadius: 10,
                       backgroundColor: '#FF3B30', alignItems: 'center', justifyContent: 'center' }}>

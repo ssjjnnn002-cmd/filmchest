@@ -28,7 +28,7 @@ export function Shooting() {
           <button className="btn primary" onClick={() => nav.loadFilm()}>필름 장착하기</button>
         </div>
       )}
-      <div style={{ display: 'grid', gap: 12 }}>
+      <div className="shooting-list">
         {rolls?.map((r) => <LoadedCard key={r.id} roll={r} />)}
       </div>
     </>
@@ -54,12 +54,12 @@ function LoadedCard({ roll }: { roll: Roll }) {
       <PressMenu items={[{ label: roll.favorite ? '즐겨찾기 해제' : '즐겨찾기', icon: 'star', onPress: toggle }, { label: '삭제', icon: 'trash', danger: true, onPress: () => setDeleting(true) }]}>
       <button className="shooting-main" onClick={() => nav.push({ type: 'roll', id: roll.id })}>
         <div className="shooting-art">
-          {camera && <CameraCover camera={camera} height={72} />}
+          {camera && <CameraCover camera={camera} height={66} />}
           <div className="shooting-can"><Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={44} /></div>
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
           <b className="truncate" style={{ display: 'block', fontSize: 18 }}>{cameraName(camera, roll)}</b>
-          <div className="truncate" style={{ color: 'var(--safelight)', fontSize: 15, fontWeight: 600 }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ${roll.shotISO}` : ''}</div>
+          <div className="truncate" style={{ color: 'var(--safelight)', fontSize: 15 }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ${roll.shotISO}` : ''}</div>
           <div className="sub">{fmtDay(roll.loadedAt)} 장착 · 촬영일 {roll.days.length}일</div>
           {places && <div className="sub truncate">{places}</div>}
         </div>

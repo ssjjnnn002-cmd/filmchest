@@ -267,7 +267,7 @@ export function Sheet({ title, onClose, left, right, children, page, push: pushP
   const head = (
     <View {...(page || push ? {} : drag.panHandlers)} style={{ minHeight: 64, paddingTop: page ? 8 : half && !tall ? 4 : 16, paddingBottom: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <View style={{ flex: 1, alignItems: 'flex-start' }}>{push ? (
-        <Pressable accessibilityLabel="뒤로" onPress={onClose} style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.glass, borderWidth: 0.5, borderColor: c.glassLine, boxShadow: c.shadowGlass, transform: [{ scale: pressed ? 0.94 : 1 }] })}><Icon name="back" size={22} color={c.ink} /></Pressable>
+        <Pressable accessibilityLabel="뒤로" onPress={onClose} style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.glass, borderWidth: 0.5, borderColor: c.glassLine, boxShadow: c.shadowGlass, transform: [{ scale: pressed ? 0.94 : 1 }] })}><Icon name="back" size={27} color={c.ink} /></Pressable>
       ) : left === undefined ? <SheetBtn label={right ? '취소' : '닫기'} accent={false} onPress={onClose} /> : left}</View>
       <Text style={{ color: c.ink, fontSize: 17, fontWeight: '600', maxWidth: '46%', textAlign: 'center', opacity: small ? 1 : 0 }} numberOfLines={1}>{title}</Text>
       <View style={{ flex: 1, alignItems: 'flex-end' }}>{push && !pushProp ? null : right}</View>
@@ -277,7 +277,7 @@ export function Sheet({ title, onClose, left, right, children, page, push: pushP
     <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} scrollEventThrottle={16}
       onScroll={big ? (e) => setSmall(e.nativeEvent.contentOffset.y > 42) : undefined}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: (keyboard ? 12 : insets.bottom) + 28 }}>
-      {big ? <Text style={{ fontSize: 34, fontWeight: '700', letterSpacing: -0.7, color: c.ink, paddingTop: 2, paddingHorizontal: 2, paddingBottom: 8 }}>{title}</Text> : null}
+      {big ? <Text style={{ fontSize: 34, fontWeight: '700', letterSpacing: -0.7, color: c.ink, paddingTop: 0, paddingHorizontal: 2, paddingBottom: 6 }}>{title}</Text> : null}
       {children}
     </ScrollView>
   ) : <View style={{ flex: 1 }}>{children}</View>

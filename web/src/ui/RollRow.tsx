@@ -36,6 +36,7 @@ export function RollCard({ roll, onClick }: { roll: Roll; onClick: () => void })
         {url ? <img src={url} alt="" decoding="async" /> : loading ? null : <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} cover className="can" />}
         {roll.favorite && <span className="heart star">★</span>}
       </div>
+      <div className="roll-card-text">
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
         <b className="truncate" style={{ flex: 1 }}>{rollName(roll)}</b>
         <StatusBadge status={roll.status} lab={roll.lab} />
@@ -45,6 +46,7 @@ export function RollCard({ roll, onClick }: { roll: Roll; onClick: () => void })
       {/* 목록형과 같이 장소 (비어 있어도 자리를 지켜 카드 높이가 같다) */}
       <div className="sub truncate">{placeAndMemo(roll) || '\u00a0'}</div>
       <TagLine tags={roll.tags} />
+      </div>
     </button>
   )
 }

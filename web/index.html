@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <!-- 폭이 좁은 안드로이드폰(360 등)에서도 아이폰과 같은 비율로: 402 폭으로 그려 화면에 맞춘다 (갤럭시 앱 UiScale과 같음) -->
+    <script>
+      if (/Android/.test(navigator.userAgent) && Math.min(screen.width, screen.height) < 402 && screen.width < screen.height)
+        document.querySelector('meta[name=viewport]').content = 'width=402, viewport-fit=cover, interactive-widget=resizes-content'
+    </script>
     <title>필름함</title>
     <meta name="description" content="필름 스캔본에 시간과 장소, 필름 정보를 자동으로 기록해 줍니다." />
     <meta property="og:title" content="필름함-필름 기록 앱" />
@@ -17,9 +22,6 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="theme-color" content="#f2f0ea" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#131211" media="(prefers-color-scheme: dark)" />
-    <!-- 글꼴 서버가 느려도 화면이 먼저 나오게, 다 받은 뒤에 쓴다 -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'" />
   </head>
   <body>
     <div id="root"></div>

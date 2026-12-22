@@ -36,6 +36,7 @@ struct ShootingView: View {
             ForEach(visible) { roll in
                 Section {
                     NavigationLink(value: roll) { LoadedRollCard(roll: roll) }
+                        .listRowSeparator(.hidden, edges: .bottom)
                         // 롤 보관함과 같게: 길게 누르면 메뉴, 왼쪽→오른쪽 밀면 즐겨찾기, 오른쪽→왼쪽 밀면 삭제
                         .contextMenu {
                             Button(roll.isFavorite ? "즐겨찾기 해제" : "즐겨찾기", systemImage: "star") { roll.isFavorite.toggle() }
@@ -54,6 +55,7 @@ struct ShootingView: View {
                 }
             }
         }
+        .listSectionSpacing(16)
         .scrollContentBackground(.hidden)
         .background(Theme.paper)
         .navigationTitle("촬영 중")
@@ -349,6 +351,7 @@ struct PendingView: View {
     private func pendingRow(_ roll: RollItem, label: String, prominent: Bool, action: @escaping () -> Void) -> some View {
         Group {
             NavigationLink(value: roll) { RollRow(roll: roll) }
+                .listRowSeparator(.hidden, edges: .bottom)
             Group {
                 if prominent {
                     Button(action: action) { Text(label).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
@@ -359,6 +362,7 @@ struct PendingView: View {
             .tint(Theme.safelight)
             .font(.subheadline.weight(.semibold))
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 12, trailing: 16))
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         }
     }
 
@@ -620,7 +624,7 @@ struct RollsView: View {
 
     private func groupTitle(_ group: (key: String, title: String, rolls: [RollItem])) -> some View {
         Text("\(group.title) · \(group.rolls.count)롤")
-            .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            .font(.headline).foregroundStyle(Color(.secondaryLabel))
     }
 
     @ViewBuilder
@@ -730,7 +734,10 @@ struct RollsView: View {
                 .buttonStyle(FilterChipStyle(active: false))
 
                 Button { favoritesOnly.toggle() } label: {
-                    Label("즐겨찾기", systemImage: favoritesOnly ? "star.fill" : "star")
+                    HStack(spacing: 4) {
+                        Image(systemName: favoritesOnly ? "star.fill" : "star").font(.caption.weight(.semibold))
+                        Text("즐겨찾기").lineLimit(1)
+                    }
                 }
                 .buttonStyle(FilterChipStyle(active: favoritesOnly))
 

@@ -9,6 +9,7 @@ import { boxFontLoaded } from './core/canister'
 import { db } from './db'
 import { setCustomFilms } from './core/films'
 import { applyTheme, getPref } from './platform'
+import './fonts.css'
 import './styles.css'
 
 applyTheme(getPref('theme', 'system'))

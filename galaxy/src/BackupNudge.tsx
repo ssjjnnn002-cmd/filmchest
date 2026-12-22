@@ -17,18 +17,18 @@ export function BackupNudge({ onBackup }: { onBackup: () => void }) {
   const state = hidden ? null : backupNudge(rolls > 0)
   if (state === null) return null
   return (
-    <Group style={{ marginBottom: 12 }}>
+    <Group style={{ marginBottom: 14, borderRadius: 22 }}>
       {/* Group은 자식 사이에 구분선을 그어서, 웹처럼 선 없이 한 덩어리로 묶는다 */}
       <View>
-      <View style={{ flexDirection: 'row', gap: 12, padding: 14, paddingBottom: 6 }}>
+      <View style={{ flexDirection: 'row', gap: 12, padding: 14, paddingHorizontal: 16, paddingBottom: 2 }}>
         <Icon name="download" size={20} color={c.safelight} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 16, fontWeight: '600', color: c.ink }}>{state === 'never' ? '아직 백업하지 않았어요' : `백업한 지 ${state}일 지났어요`}</Text>
-          <Text style={{ fontSize: 13, color: c.muted, marginTop: 2 }}>기록은 이 기기에만 있어요. 앱을 지우거나 휴대폰을 바꾸면 함께 사라져요.</Text>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: c.ink }}>{state === 'never' ? '아직 백업하지 않았어요' : `백업한 지 ${state}일 지났어요`}</Text>
+          <Text style={{ fontSize: 12, color: c.muted, marginTop: 2 }}>기록은 이 기기에만 있어요. 앱을 지우거나 휴대폰을 바꾸면 함께 사라져요.</Text>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, padding: 8, paddingTop: 0 }}>
-        <Btn label="나중에" kind="ghost" size="small" onPress={() => { snoozeBackupNudge(); setHidden(true) }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 4, paddingHorizontal: 8, paddingBottom: 4 }}>
+        <Btn label="나중에" kind="ghost" size="small" light onPress={() => { snoozeBackupNudge(); setHidden(true) }} />
         <Btn label="백업하기" kind="ghost" size="small" onPress={onBackup} />
       </View>
       </View>

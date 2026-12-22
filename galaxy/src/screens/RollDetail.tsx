@@ -119,24 +119,24 @@ export function RollDetail({ id }: { id: string }) {
       }>
       {/* 맨 위 큰 제목 바로 아래: 제목 편집 (비우면 필름 이름) */}
       <Pressable onPress={() => setTitleEdit(roll.title ?? '')} hitSlop={6}
-        style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: -6, marginBottom: 12, marginHorizontal: 4, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 99, backgroundColor: c.fill }}>
+        style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 14, marginHorizontal: 4, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 99, backgroundColor: c.fill }}>
         <Icon name="pencil" size={15} color={c.muted} />
         <Text style={{ fontSize: 13, fontWeight: '600', color: c.muted }}>제목 편집</Text>
       </Pressable>
-      <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', marginHorizontal: 16, marginBottom: 12 }}>
+      <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', marginHorizontal: 16, marginBottom: 16 }}>
         <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={94} />
         <View style={{ gap: 3, minWidth: 0, flex: 1, alignItems: 'flex-start' }}>
           <StatusBadge status={roll.status} lab={roll.lab} />
-          <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ISO ${roll.shotISO}` : ''}</Text>
-          <Text style={{ fontSize: 17, color: c.ink }}>{cameraName(camera, roll)}</Text>
-          {cameraHistoryText(roll) ? <Sub>{cameraHistoryText(roll)}</Sub> : null}
+          <Text style={{ fontSize: 20, fontWeight: '700', color: c.ink }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ISO ${roll.shotISO}` : ''}</Text>
+          <Text style={{ fontSize: 15, color: c.ink }}>{cameraName(camera, roll)}</Text>
+          {cameraHistoryText(roll) ? <Sub small>{cameraHistoryText(roll)}</Sub> : null}
           {lens || camera?.fixedLens || roll.cameraFixedLens ? (
-            <Sub>
+            <Sub small>
               {lens ? `${lens.brand} ${lens.model}` : camera?.fixedLens || roll.cameraFixedLens}
             </Sub>
           ) : null}
-          {roll.exposures ? <Sub>{roll.exposures}장 필름</Sub> : null}
-          <Sub>{dateRangeText(roll)}</Sub>
+          {roll.exposures ? <Sub small>{roll.exposures}장 필름</Sub> : null}
+          <Sub small>{dateRangeText(roll)}</Sub>
           {/* 빈티지 필름: 유통기한이 얼마나 지났는지 */}
           {roll.filmExpiresAt ? (
             <Pressable onPress={() => setExpiryEdit(true)} hitSlop={6}>
@@ -147,8 +147,8 @@ export function RollDetail({ id }: { id: string }) {
       </View>
 
       {/* 다음에 할 일을 맨 위에: 촬영 중이면 상세 기록 */}
-      {roll.status === 'loaded' ? <View style={{ marginTop: 4, marginBottom: 8 }}><Btn label="상세 기록" kind="primary" block onPress={() => setRecording(true)} /></View> : null}
-      {roll.status === 'finished' ? <Section foot="고르면 현상 단계로 넘어가요."><Btn label="현상 방법 고르기" kind="primary" block onPress={() => setDropOff(true)} /></Section> : null}
+      {roll.status === 'loaded' ? <View style={{ marginTop: 4, marginBottom: 8 }}><Btn label="상세 기록" kind="primary" size="next" block onPress={() => setRecording(true)} /></View> : null}
+      {roll.status === 'finished' ? <Section foot="고르면 현상 단계로 넘어가요."><Btn label="현상 방법 고르기" kind="primary" size="next" block onPress={() => setDropOff(true)} /></Section> : null}
       {roll.status === 'atLab' ? <Section foot={isSelfDev(roll) ? '스캔한 사진이나 zip을 골라요.' : '현상소에서 받은 zip이나 사진을 골라요.'}><ScanButton rollId={id} big /></Section> : null}
 
       {roll.status === 'imported' && frames.length > 0 ? (

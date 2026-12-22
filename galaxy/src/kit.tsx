@@ -153,22 +153,22 @@ export function IosSwitch({ value, onChange }: { value: boolean; onChange: (v: b
 }
 
 /** .btn */
-export function Btn({ label, onPress, kind, size, block, disabled, icon }: {
-  label: string; onPress: () => void; kind?: 'primary' | 'soft' | 'ghost' | 'danger'; size?: 'small' | 'large' | 'stack'; block?: boolean; disabled?: boolean; icon?: string
+export function Btn({ label, onPress, kind, size, block, disabled, icon, light }: {
+  label: string; onPress: () => void; kind?: 'primary' | 'soft' | 'ghost' | 'danger'; size?: 'small' | 'large' | 'stack' | 'card' | 'next'; block?: boolean; disabled?: boolean; icon?: string; /** 덜 강조하는 버튼 (보통 굵기) */ light?: boolean
 }) {
   const c = useTheme()
   const bg = kind === 'primary' ? c.safelight : kind === 'soft' ? c.soft : kind === 'ghost' || kind === 'danger' ? 'transparent' : c.fill
   const color = kind === 'primary' ? '#fff' : kind === 'soft' || kind === 'ghost' ? c.safelight : kind === 'danger' ? c.danger : c.ink
-  const height = size === 'large' ? 54 : size === 'stack' ? 50 : size === 'small' ? 32 : 40
+  const height = size === 'large' ? 54 : size === 'stack' ? 50 : size === 'small' ? 32 : size === 'card' ? 34 : size === 'next' ? 46 : 40
   return (
     <Pressable disabled={disabled} onPress={() => watchWork(onPress())} style={({ pressed }) => ({
-      height, paddingHorizontal: kind === 'ghost' ? 8 : size === 'small' ? 12 : 18, borderRadius: size === 'large' || size === 'stack' ? 16 : 999,
+      height, paddingHorizontal: kind === 'ghost' ? 8 : size === 'small' || size === 'card' ? 12 : 18, borderRadius: size === 'large' || size === 'stack' ? 16 : 999,
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: bg,
       alignSelf: block ? 'stretch' : 'auto', flex: block ? undefined : undefined,
       opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
     })}>
       {icon ? <Icon name={icon} size={18} color={color} /> : null}
-      <Text style={{ color, fontSize: size === 'large' ? 17 : size === 'stack' ? 16 : size === 'small' ? 14 : 15, fontWeight: '600', includeFontPadding: false }} numberOfLines={1}>{label}</Text>
+      <Text style={{ color, fontSize: size === 'large' || size === 'next' ? 17 : size === 'stack' ? 16 : size === 'small' && kind !== 'ghost' ? 14 : 15, fontWeight: light ? '400' : '600', includeFontPadding: false }} numberOfLines={1}>{label}</Text>
     </Pressable>
   )
 }
@@ -185,10 +185,10 @@ export function Chip({ label, active, icon, chevron, onPress, flat: flatProp }: 
     <Pressable onPress={onPress} style={({ pressed }) => ({
       height: 32, paddingHorizontal: 12, borderRadius: 999, flexDirection: 'row', alignItems: 'center', gap: 5,
       backgroundColor: active ? c.safelight : flat ? c.fill : c.cell, opacity: pressed ? 0.8 : 1,
-      boxShadow: flat || active ? undefined : c.shadow,
+      borderWidth: flat || active ? 0 : 0.5, borderColor: c.sep,
     })}>
       {icon ? <Icon name={icon} size={16} color={color} /> : null}
-      <Text style={{ color, fontSize: flat ? 14 : 15, fontWeight: flat ? '500' : '600' }} numberOfLines={1}>{label}</Text>
+      <Text style={{ color, fontSize: flat ? 14 : 15, fontWeight: '500' }} numberOfLines={1}>{label}</Text>
       {chevron ? <Icon name="chevDown" size={12} color={color} /> : null}
     </Pressable>
   )
@@ -243,8 +243,8 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
   const c = useTheme()
   return (
     <View style={{ height: 38, borderRadius: 12, backgroundColor: c.card, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 }}>
-      <Icon name="search" size={18} color={c.muted} />
-      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.muted}
+      <Icon name="search" size={20} color={c.muted} />
+      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={c.faint}
         style={{ flex: 1, minWidth: 0, fontSize: 17, color: c.ink, padding: 0 }} returnKeyType="search" />
     </View>
   )

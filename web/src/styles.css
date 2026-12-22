@@ -22,7 +22,7 @@
   --glass-line: rgb(255 255 255 / 0.7);
   --shadow: 0 1px 1px rgb(40 30 20 / 0.03), 0 6px 20px rgb(40 30 20 / 0.06);
   --shadow-glass: 0 0.5px 0 rgb(255 255 255 / 0.8) inset, 0 4px 18px rgb(40 30 20 / 0.12);
-  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "IBM Plex Mono", Menlo, monospace;
   --radius: 22px;
   --gutter: 16px;
@@ -1064,6 +1064,54 @@ body:has(.mr-overlay) .sheet-root, body:has(.mr-overlay) .alert-backdrop { z-ind
 .film-pick > span { font-size: 11px; }
 .film-pick .film-stock { font-size: 11px; }
 
+/* 머리·탭 막대·카드 (2026-12-22, 아이폰 17과 나란히 놓고 잰 값) */
+@media (max-width: 899px) {
+  .navbar { padding-top: calc(6px + env(safe-area-inset-top, 0px)); }
+  .tabbar { height: 62px; }
+  .tab svg { width: 31px; height: 31px; }
+  .tab { gap: 0; font-size: 10px; }
+}
+.large-title { padding: 4px 2px 10px; }
+.glass-btn svg { width: 27px; height: 27px; }
+.glass-btn.back svg { width: 27px; height: 27px; stroke-width: 2.2; }
+.glass-group > button svg, .glass-group > div > button svg { width: 27px; height: 27px; }
+.nudge { margin-bottom: 14px; }
+.nudge .row { padding: 14px 16px 2px; }
+.nudge-actions { padding: 0 8px 4px; }
+.nudge-actions .btn { height: 32px; font-weight: 400; }
+.nudge-actions .btn b { font-weight: 600; }
+.search input::placeholder { color: var(--faint); }
+.gear-seg { margin: 4px 0 10px; }
+.gear-tools { margin-bottom: 14px; }
+.card { border-radius: 18px; }
+.grid .card, .roll-card { box-shadow: 0 0 0 .5px var(--line); }
+.card .film-line, .card .film-line b { font-size: 12.5px; font-weight: 600; }
+.card .film-line, .card .load-btn, .card .state-line { height: 30px; font-size: 13px; }
+.shooting-list { display: grid; gap: 16px; }
+.stats-preview-head > .grow, .stats-preview-foot > .grow { flex: 1; min-width: 0; }
+.stats-preview-head > b.small, .stats-preview-foot > b.small { white-space: nowrap; }
+.card.shooting-card { padding: 0; border-radius: 26px; box-shadow: none; }
+.shooting-main b { font-size: 17px !important; font-weight: 600; }
+.shooting-main .grow > div { line-height: 1.4; }
+.shooting-main .grow { flex: 1; }
+.shooting-main { padding: 18px 16px 14px; }
+.shooting-actions { padding: 6px 16px 14px; }
+.roll-head .sub { font-size: 12px; }
+.title-edit { margin: 0 4px 14px; }
+.sheet-head { padding-top: 14px; }
+.sheet-title { padding: 0 2px 4px; }
+.btn.next { height: 46px; font-size: 17px; }
+.glass-btn:not(.back) svg, .glass-group svg { stroke-width: 1.7; }
+.icon-toggle svg { width: 25px; height: 25px; stroke-width: 1.7; }
+.search svg { width: 20px; height: 20px; }
+.chips .chip:not(.active) { font-weight: 500; box-shadow: inset 0 0 0 .5px var(--sep); }
+.chips.tag-chips .chip:not(.active) { box-shadow: none; }
+.roll-card-text { display: grid; gap: 2px; min-width: 0; }
+.roll-card-text b { font-size: 15px; font-weight: 600; }
+.roll-card-text .sub { font-size: 12px; }
+.shooting-main .sub { font-size: 12px; }
+.shooting-actions::before { display: none; }
+
 /* 창 안에서 옆으로 넘어가는 화면 */
 .sheet-root.push { animation: none; }
 .sheet-backdrop.push { background: none; }
@@ -1207,7 +1255,7 @@ input[type="date"].input::-webkit-calendar-picker-indicator, input[type="datetim
 .cost-track { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cost-track span { height: 16px; border-radius: 0 3px 3px 0; background: var(--safelight); min-width: 3px; flex: none; max-width: 55%; }
 .cost-track b { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.stats-preview { padding: 12px 16px; border-bottom: 0.5px solid var(--sep); }
+.stats-preview { padding: 12px 16px; }
 .stats-preview-head { display: flex; align-items: baseline; gap: 6px; }
 .stats-preview-head > b:first-child { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .stats-preview .small { font-size: 14px; font-weight: 600; }

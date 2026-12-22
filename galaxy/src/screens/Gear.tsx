@@ -172,7 +172,7 @@ export function GearBoard({ kind, layout, tag, search = '', grouped = false, fil
   const empty = kind === 'lens' ? ['렌즈가 없어요', '가진 렌즈를 등록해 보세요.']
     : kind === 'filter' ? ['액세서리가 없어요', '필터, 그립, 스트랩처럼 가진 장비를 등록해 보세요.']
     : ['필름 재고가 없어요', '가진 롤을 등록해 보세요.']
-  const card = { backgroundColor: c.cell, borderRadius: 22, padding: 14, gap: 6, width: '48%' as const, overflow: 'hidden' as const }
+  const card = { backgroundColor: c.cell, borderRadius: 18, padding: 14, gap: 6, width: '48%' as const, overflow: 'hidden' as const }
   const row = { padding: 14, flexDirection: 'row' as const, gap: 12, alignItems: 'center' as const }
   // 줄 수를 정해 두어 블록 높이가 모두 같다
   const title = (t: string) => <Text style={{ fontWeight: '700', color: c.ink, fontSize: 16, lineHeight: 21, height: grid ? 42 : 21 }} numberOfLines={grid ? 2 : 1}>{t}</Text>

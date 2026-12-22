@@ -49,20 +49,22 @@ export function RollCard({ roll, onPress, onLongPress }: { roll: Roll; onPress: 
   const format = rollCameraFormat(camera, roll)
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={450} style={({ pressed }) => ({ flex: 1, minWidth: 0, backgroundColor: c.cell, borderRadius: 18, padding: 10, gap: 8,
-      boxShadow: c.shadow, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+      borderWidth: 0.5, borderColor: c.sep, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
       <View style={{ height: 110, borderRadius: 12, backgroundColor: c.filmBase, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         {firstUri ? <Image resizeMethod="resize" source={{ uri: firstUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : <Canister film={rollFilm(roll)} format={format} fill />}
         {roll.favorite ? <Text style={{ position: 'absolute', top: 5, right: 6, color: '#F5B700', fontSize: 13 }}>★</Text> : null}
       </View>
+      <View style={{ gap: 2 }}>
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ flex: 1, fontSize: 17, fontWeight: '700', color: c.ink }}>{rollName(roll)}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600', color: c.ink }}>{rollName(roll)}</Text>
         <StatusBadge status={roll.status} lab={roll.lab} />
       </View>
-      <Sub lines={1}>{[roll.title?.trim() ? rollFilmName(roll) : undefined, cameraName(camera, roll)].filter(Boolean).join(' · ')}</Sub>
-      <Sub lines={1}>{dateRangeText(roll)}{formatInfo[format].is120 ? ` · ${formatInfo[format].name}` : ''}</Sub>
+      <Sub small lines={1}>{[roll.title?.trim() ? rollFilmName(roll) : undefined, cameraName(camera, roll)].filter(Boolean).join(' · ')}</Sub>
+      <Sub small lines={1}>{dateRangeText(roll)}{formatInfo[format].is120 ? ` · ${formatInfo[format].name}` : ''}</Sub>
       {/* 목록형과 같이 장소 (웹과 같음) */}
-      <Sub lines={1}>{placeAndMemo(roll) || ' '}</Sub>
+      <Sub small lines={1}>{placeAndMemo(roll) || ' '}</Sub>
       <TagLine tags={roll.tags} />
+      </View>
     </Pressable>
   )
 }

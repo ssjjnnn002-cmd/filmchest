@@ -65,22 +65,6 @@ struct RollDetailView: View {
 
     var body: some View {
         List {
-            // 맨 위 큰 제목 바로 아래: 제목 편집 (비우면 필름 이름)
-            Section {
-                Button {
-                    titleDraft = roll.customTitle ?? ""
-                    editingTitle = true
-                } label: {
-                    Label("제목 편집", systemImage: "pencil")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-            }
-            .listSectionSpacing(4)
             header
 
             // 다음에 할 일을 맨 위에 크게: 상세 기록 / 현상소 고르기 / 스캔 불러오기
@@ -89,7 +73,7 @@ struct RollDetailView: View {
                     Button { recording = true } label: {
                         // 아이콘 없이 글자만 가운데 (웹·갤럭시 버튼과 같음)
                         Text("상세 기록").font(.headline)
-                            .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .center).padding(.vertical, 5)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.safelight)
@@ -106,7 +90,7 @@ struct RollDetailView: View {
                               systemImage: roll.status == .atLab ? "square.and.arrow.down" : "shippingbox")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 5)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.safelight)
@@ -468,21 +452,34 @@ struct RollDetailView: View {
     }
 
     private var header: some View {
-        Section {
+        // 칸 안에 두면 둥근 모서리에 '제목 편집'이 잘려서 섹션 머리에 둔다
+        Section {} header: {
+            VStack(alignment: .leading, spacing: 14) {
+            // 맨 위 큰 제목 바로 아래: 제목 편집 (비우면 필름 이름)
+            Button {
+                titleDraft = roll.customTitle ?? ""
+                editingTitle = true
+            } label: {
+                HStack(spacing: 5) { Image(systemName: "pencil"); Text("제목 편집") }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Color(.tertiarySystemFill), in: Capsule())
+            }
+            .buttonStyle(.plain)
             HStack(spacing: 16) {
                 FilmCanisterView(stock: roll.film, format: roll.format).frame(width: 96, height: 96)
                 VStack(alignment: .leading, spacing: 5) {
                     StatusBadge(status: roll.status, selfDev: roll.isSelfDev)
-                    Text(roll.filmName + (roll.shotISO.map { " @ ISO \($0)" } ?? "")).font(.title3.bold())
-                    Text(roll.cameraName).font(.subheadline)
+                    Text(roll.filmName + (roll.shotISO.map { " @ ISO \($0)" } ?? "")).font(.title3.bold()).foregroundStyle(Color.primary)
+                    Text(roll.cameraName).font(.subheadline).foregroundStyle(Color.primary)
                     if let history = roll.cameraHistoryText {
-                        Text(history).font(.caption).foregroundStyle(.secondary)
+                        Text(history).font(.caption).foregroundStyle(Color.secondary)
                     }
                     if let lens = roll.lens?.displayName ?? roll.fixedLensLabel {
-                        Text(lens).font(.caption).foregroundStyle(.secondary)
+                        Text(lens).font(.caption).foregroundStyle(Color.secondary)
                     }
-                    if let n = roll.exposures, n > 0 { Text("\(n)장 필름").font(.caption).foregroundStyle(.secondary) }
-                    Text(roll.dateRangeText).font(.caption).foregroundStyle(.secondary)
+                    if let n = roll.exposures, n > 0 { Text("\(n)장 필름").font(.caption).foregroundStyle(Color.secondary) }
+                    Text(roll.dateRangeText).font(.caption).foregroundStyle(Color.secondary)
                     // 빈티지 필름: 유통기한이 얼마나 지났는지
                     if let exp = roll.filmExpiresAt {
                         Button { editingExpiry = true } label: {
@@ -493,8 +490,13 @@ struct RollDetailView: View {
                     }
                 }
             }
-            .listRowBackground(Color.clear)
+            .padding(.leading, 12)
+            }
+            .textCase(nil)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 16))
         }
+        .listSectionSpacing(18)
     }
 
     private func placeRow(_ seg: LocationSegment, range: String) -> some View {

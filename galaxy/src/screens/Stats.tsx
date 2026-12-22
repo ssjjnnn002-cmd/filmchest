@@ -454,7 +454,7 @@ export function StatsPreview() {
   const film = top ? filmById(top[0]) : undefined
   const max = Math.max(1, ...bars.map((b) => b.rolls.length))
   return (
-    <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 0.5, borderBottomColor: c.sep }}>
+    <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
         <Text style={{ fontSize: 30, fontWeight: '800', color: c.ink, fontVariant: ['tabular-nums'] }}>{rolls.length}</Text>
         <Text style={{ fontSize: 14, color: c.muted }}>롤 · 최근 12달</Text>

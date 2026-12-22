@@ -24,14 +24,14 @@ export function GlassBtn({ icon, label, onPress, prominent, back, disabled }: {
   const color = prominent ? '#fff' : back ? c.ink : c.safelight
   return (
     <Pressable disabled={disabled} onPress={onPress} accessibilityLabel={label} style={({ pressed }) => ({
-      height: 44, minWidth: 44, width: label && !icon ? undefined : icon && !label ? 44 : undefined,
-      paddingHorizontal: icon && !label ? 0 : 14, borderRadius: 22, flexDirection: 'row', gap: 4,
+      height: 44, minWidth: 44, width: icon ? 44 : undefined,
+      paddingHorizontal: icon ? 0 : 14, borderRadius: 22, flexDirection: 'row', gap: 4,
       alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
       backgroundColor: prominent ? c.safelight : c.glass, borderWidth: prominent ? 0 : 0.5, borderColor: c.glassLine,
       boxShadow: prominent ? undefined : c.shadowGlass,
       opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed && !disabled ? 0.94 : 1 }],
     })}>
-      {icon ? <Icon name={icon} size={22} color={color} /> : null}
+      {icon ? <Icon name={icon} size={27} color={color} /> : null}
       {label && !icon ? <Text style={{ color, fontSize: 17, fontWeight: prominent ? '600' : '500' }}>{label}</Text> : null}
     </Pressable>
   )
@@ -46,7 +46,7 @@ export function GlassGroup({ items }: { items: { icon: string; label: string; on
       {items.map((it) => (
         <Pressable key={it.label} accessibilityLabel={it.label} onPress={it.onPress}
           style={({ pressed }) => ({ width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1, transform: [{ scale: pressed ? 0.88 : 1 }] })}>
-          <Icon name={it.icon} size={23} color={c.safelight} />
+          <Icon name={it.icon} size={27} color={c.safelight} />
         </Pressable>
       ))}
     </View>
@@ -82,7 +82,7 @@ export function Page({ title, onBack, left, actions, large = true, children, foo
     return () => { scroll.toTop.delete(top) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const head = insets.top + 10 + 44 + 8
+  const head = insets.top + 6 + 44 + 8
   return (
     <View {...dismissOnTap} style={{ flex: 1, backgroundColor: c.paper }}>
       <Animated.ScrollView ref={ref as never} keyboardShouldPersistTaps="handled"
@@ -97,10 +97,10 @@ export function Page({ title, onBack, left, actions, large = true, children, foo
           },
         })}
         contentContainerStyle={{ paddingTop: head, paddingHorizontal: 16, paddingBottom: 110 + insets.bottom }}>
-        {large ? <Text style={{ fontSize: 34, fontWeight: '700', letterSpacing: -0.7, color: c.ink, paddingTop: 6, paddingHorizontal: 2, paddingBottom: 14 }}>{title}</Text> : null}
+        {large ? <Text style={{ fontSize: 34, fontWeight: '700', letterSpacing: -0.7, color: c.ink, paddingTop: 4, paddingHorizontal: 2, paddingBottom: 10 }}>{title}</Text> : null}
         {children}
       </Animated.ScrollView>
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 10, paddingBottom: 8, paddingHorizontal: 16, overflow: 'hidden' }}>
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 6, paddingBottom: 8, paddingHorizontal: 16 }}>
         {scrolled ? (
           <Glass intensity={30} tint={c.dark ? 'dark' : 'light'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.dark ? 'rgba(19,18,17,0.95)' : 'rgba(242,240,234,0.95)' }} />
         ) : null}

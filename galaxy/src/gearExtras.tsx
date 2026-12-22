@@ -202,8 +202,8 @@ export function GroupMenu({ value, options, onChange }: { value: GearGroup; opti
   return (
     <>
       <Pressable ref={ref} accessibilityRole="button" accessibilityLabel="묶어 보기" onPress={open}
-        style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.safelight : c.card }}>
-        <Icon name="group" size={20} color={on ? '#fff' : c.safelight} />
+        style={{ width: 46, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.safelight : c.card }}>
+        <Icon name="group" size={25} color={on ? '#fff' : c.safelight} />
       </Pressable>
       {at ? (
         <FullModal transparent visible animationType="fade" onRequestClose={() => setAt(undefined)} statusBarTranslucent>
@@ -247,7 +247,7 @@ export function FilmLotMenu({ group, sort, desc, onGroup, onSort, onDesc }: {
   return (
     <>
       <Pressable ref={ref} accessibilityRole="button" accessibilityLabel="정렬·묶기" onPress={open}
-        style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.safelight }}>
+        style={{ width: 46, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: c.safelight }}>
         <Icon name="sort" size={20} color="#fff" />
       </Pressable>
       {at ? (

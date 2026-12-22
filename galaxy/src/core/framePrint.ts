@@ -37,7 +37,7 @@ export const frameCaptionStyles: { id: 'A' | 'B'; title: string; hint: string }[
   { id: 'B', title: '타입 B', hint: '하단 · 가운데 · 한 줄' },
 ]
 
-const font = '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif'
+const font = '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", Pretendard, "Noto Sans KR", sans-serif'
 
 /** 켜 둔 항목을 · 로 이은 한 줄 */
 export function frameCaptionLine(caption: FrameCaption) {

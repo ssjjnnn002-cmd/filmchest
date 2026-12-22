@@ -262,7 +262,7 @@ export function Library() {
 
       {!editing && <BackupNudge onBackup={() => setSettings('backup')} />}
       {!editing && (
-        <div className="segmented slide" role="tablist" aria-label="장비" style={{ margin: '4px 0 8px', '--i': ['camera', 'lens', 'filter', 'film'].indexOf(gear), '--n': 4 } as React.CSSProperties}>
+        <div className="segmented slide gear-seg" role="tablist" aria-label="장비" style={{ '--i': ['camera', 'lens', 'filter', 'film'].indexOf(gear), '--n': 4 } as React.CSSProperties}>
           {([['camera', '카메라'], ['lens', '렌즈'], ['filter', '액세서리'], ['film', '필름']] as const).map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={gear === id} className={gear === id ? 'on' : ''} onClick={() => { setGear(id); setTag(undefined); setSearch('') }}>{label} {tabCount(id)}</button>
           ))}

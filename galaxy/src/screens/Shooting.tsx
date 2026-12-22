@@ -30,7 +30,7 @@ export function Shooting() {
           <Btn label="필름 장착하기" kind="primary" onPress={() => nav.loadFilm()} />
         </Empty>
       ) : null}
-      <View style={{ gap: 12 }}>
+      <View style={{ gap: 16 }}>
         {rolls?.map((r) => <LoadedCard key={r.id} roll={r} />)}
       </View>
     </Page>
@@ -51,31 +51,30 @@ function LoadedCard({ roll }: { roll: Roll }) {
   const weather = locs.at(-1)?.weather
   const places = place ? place + (weather ? ` · ${weatherText(weather)}` : '') : ''
   return (
-    <View style={{ backgroundColor: c.cell, borderRadius: 26, overflow: 'hidden',
-      boxShadow: c.shadow }}>
+    <View style={{ backgroundColor: c.cell, borderRadius: 26, overflow: 'hidden' }}>
       {/* 길게 누르면 메뉴, 밀면 즐겨찾기·삭제 (웹·아이폰과 같음) */}
       <SwipeRow favorite={!!roll.favorite} onFavorite={toggle} onDelete={() => setDeleting(true)}>
       <PressMenu items={[{ label: roll.favorite ? '즐겨찾기 해제' : '즐겨찾기', icon: 'star', onPress: toggle }, { label: '삭제', icon: 'trash', danger: true, onPress: () => setDeleting(true) }]}>{(onLongPress) => (
-      <Pressable onPress={() => nav.push({ type: 'roll', id: roll.id })} onLongPress={onLongPress} delayLongPress={450} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, opacity: pressed ? 0.85 : 1 })}>
+      <Pressable onPress={() => nav.push({ type: 'roll', id: roll.id })} onLongPress={onLongPress} delayLongPress={450} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 18, paddingHorizontal: 16, paddingBottom: 14, opacity: pressed ? 0.85 : 1 })}>
         <View style={{ width: 96 }}>
-          {camera ? <CameraCover camera={camera} height={72} /> : <View style={{ height: 72 }} />}
+          {camera ? <CameraCover camera={camera} height={66} /> : <View style={{ height: 66 }} />}
           <View style={{ position: 'absolute', right: 2, bottom: -8 }}><Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={44} /></View>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ fontSize: 18, fontWeight: '700', color: c.ink }}>{cameraName(camera, roll)}</Text>
-          <Text numberOfLines={1} style={{ color: c.safelight, fontSize: 15, fontWeight: '600' }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ${roll.shotISO}` : ''}</Text>
-          <Sub>{fmtDay(roll.loadedAt)} 장착 · 촬영일 {roll.days.length}일</Sub>
-          {places ? <Sub lines={1}>{places}</Sub> : null}
+          <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{cameraName(camera, roll)}</Text>
+          <Text numberOfLines={1} style={{ color: c.safelight, fontSize: 15, marginTop: 1, marginBottom: 1 }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ${roll.shotISO}` : ''}</Text>
+          <Sub small>{fmtDay(roll.loadedAt)} 장착 · 촬영일 {roll.days.length}일</Sub>
+          {places ? <Sub small lines={1}>{places}</Sub> : null}
         </View>
         <Icon name="chev" size={18} color={c.faint} />
       </Pressable>
       )}</PressMenu>
       </SwipeRow>
-      <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 4 }}>
-        {roll.locations.length === 0 ? <View style={{ flex: 1 }}><Btn label="장소 추가" icon="pin" kind="soft" block onPress={() => setPlacing(true)} /></View> : null}
+      <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 14, paddingTop: 6 }}>
+        {roll.locations.length === 0 ? <View style={{ flex: 1 }}><Btn label="장소 추가" icon="pin" kind="soft" size="card" block onPress={() => setPlacing(true)} /></View> : null}
         {/* 상세 기록: 다이얼로 컷마다 기록 (웹·아이폰과 같음) */}
-        <View style={{ flex: 1 }}><Btn label="상세 기록" kind="soft" block onPress={() => setMeter(true)} /></View>
-        <View style={{ flex: 1 }}><Btn label="촬영 끝내기" kind="primary" block onPress={() => setDropOff(true)} /></View>
+        <View style={{ flex: 1 }}><Btn label="상세 기록" kind="soft" size="card" block onPress={() => setMeter(true)} /></View>
+        <View style={{ flex: 1 }}><Btn label="촬영 끝내기" kind="primary" size="card" block onPress={() => setDropOff(true)} /></View>
       </View>
       {placing ? <PlaceEdit roll={roll} onClose={() => setPlacing(false)} /> : null}
       {deleting ? (

@@ -115,12 +115,12 @@ export function RollDetail({ id }: { id: string }) {
       {/* 맨 위 큰 제목 바로 아래: 제목 편집 (비우면 필름 이름) */}
       <button className="title-edit" onClick={() => setTitleEdit(roll.title ?? '')}><Icon name="pencil" size={15} />제목 편집</button>
 
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '0 16px 12px' }}>
+      <div className="roll-head" style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '0 16px 16px' }}>
         <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={94} />
         <div style={{ display: 'grid', gap: 3, minWidth: 0, justifyItems: 'start' }}>
           <StatusBadge status={roll.status} lab={roll.lab} />
-          <h2 style={{ fontSize: 22, fontWeight: 700 }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ISO ${roll.shotISO}` : ''}</h2>
-          <span>{cameraName(camera, roll)}</span>
+          <h2 style={{ fontSize: 20, fontWeight: 700 }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ISO ${roll.shotISO}` : ''}</h2>
+          <span style={{ fontSize: 15 }}>{cameraName(camera, roll)}</span>
           {cameraHistoryText(roll) && <span className="sub">{cameraHistoryText(roll)}</span>}
           {(lens || camera?.fixedLens || roll.cameraFixedLens) && (
             <span className="sub">
@@ -138,8 +138,8 @@ export function RollDetail({ id }: { id: string }) {
       </div>
 
       {/* 다음에 할 일을 맨 위에: 상세 기록 / 현상소 고르기 / 스캔 불러오기 (아이폰과 같음) */}
-      {roll.status === 'loaded' && <button className="btn primary block" style={{ margin: '4px 0 8px' }} onClick={() => setRecording(true)}>상세 기록</button>}
-      {roll.status === 'finished' && <div className="section"><button className="btn primary block" onClick={() => setDropOff(true)}>현상 방법 고르기</button><p className="footnote">고르면 현상 단계로 넘어가요.</p></div>}
+      {roll.status === 'loaded' && <button className="btn primary block next" style={{ margin: '4px 0 8px' }} onClick={() => setRecording(true)}>상세 기록</button>}
+      {roll.status === 'finished' && <div className="section"><button className="btn primary block next" onClick={() => setDropOff(true)}>현상 방법 고르기</button><p className="footnote">고르면 현상 단계로 넘어가요.</p></div>}
       {roll.status === 'atLab' && <div className="section"><ScanButton rollId={id} /><p className="footnote">{isSelfDev(roll) ? '스캔한 사진이나 zip을 골라요.' : '현상소에서 받은 zip이나 사진을 골라요.'}</p></div>}
 
       {roll.status === 'imported' && frames.length > 0 && (

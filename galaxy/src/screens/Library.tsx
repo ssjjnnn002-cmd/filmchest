@@ -176,12 +176,12 @@ export function Library() {
 
       {!editing ? <BackupNudge onBackup={() => setSettings('backup')} /> : null}
       {!editing && (
-        <View style={{ marginBottom: 12 }}>
+        <View style={{ marginTop: 4, marginBottom: 10 }}>
           <Segmented value={gear} options={[['camera', `카메라 ${(cameras ?? []).length}`], ['lens', `렌즈 ${tabCounts.lens}`], ['filter', `액세서리 ${tabCounts.filter}`], ['film', `필름 ${tabCounts.film}`]]} onChange={(g) => { setGear(g); setTag(undefined); setSearch('') }} />
         </View>
       )}
       {!editing ? (
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 14 }}>
           <View style={{ flex: 1 }}><SearchBox value={search} onChange={setSearch} placeholder={`${({ camera: '카메라', lens: '렌즈', filter: '액세서리', film: '필름' } as const)[gear]} 검색`} /></View>
           {gear === 'camera' ? <GroupMenu value={cameraGroup} options={cameraGroups} onChange={(g) => { setCameraGroup(g); setPref('gearGroupCamera', g) }} /> : null}
           {gear === 'film' ? <FilmLotMenu group={filmGroup} sort={filmSort} desc={filmSortDesc}
@@ -190,8 +190,8 @@ export function Library() {
           {gear === 'lens' || gear === 'filter' ? (
             <Pressable accessibilityRole="button" accessibilityLabel="태그별로 묶기" accessibilityState={{ selected: grouped }}
               onPress={() => { setGrouped(!grouped); setPref('gearGrouped', grouped ? '' : '1') }}
-              style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: grouped ? c.safelight : c.card }}>
-              <Icon name="group" size={20} color={grouped ? '#fff' : c.safelight} />
+              style={{ width: 46, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: grouped ? c.safelight : c.card }}>
+              <Icon name="group" size={25} color={grouped ? '#fff' : c.safelight} />
             </Pressable>
           ) : null}
         </View>
@@ -331,36 +331,36 @@ function CameraCard({ camera, roll, editing }: { camera: Camera; roll?: Roll; ed
   const nav = useNav()
   const open = () => nav.push({ type: 'camera', id: camera.id })
   return (
-    <View style={{ backgroundColor: c.card, borderRadius: 22, padding: 16, gap: 10, minWidth: 0, overflow: 'hidden',
-      boxShadow: c.shadow }}>
+    <View style={{ backgroundColor: c.card, borderRadius: 18, padding: 14, gap: 10, minWidth: 0, overflow: 'hidden',
+      borderWidth: 0.5, borderColor: c.sep }}>
       <Pressable disabled={editing} onPress={open} style={bleed
-        ? { height: 136, marginHorizontal: -16, marginTop: -16, overflow: 'hidden' }
-        : { height: 120, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        {bleed ? <CameraCover camera={camera} height={136} fill /> : <CameraCover camera={camera} />}
+        ? { height: 124, marginHorizontal: -14, marginTop: -14, overflow: 'hidden' }
+        : { height: 110, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        {bleed ? <CameraCover camera={camera} height={124} fill /> : <CameraCover camera={camera} height={110} />}
       </Pressable>
       <Pressable disabled={editing} onPress={open} style={{ minWidth: 0 }}>
         {/* 브랜드는 이름 위에 작게 (필름·렌즈와 같은 방식, 웹·아이폰과 같음) */}
         <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '500', color: c.muted, lineHeight: 15 }}>
           {camera.brand || ' '}{batteryDue(camera) ? <Text style={{ color: c.warn, fontSize: 12, fontWeight: '600' }}>{'  '}배터리 교체</Text> : null}
         </Text>
-        <Text numberOfLines={1} style={{ fontSize: 19, fontWeight: '700', color: c.ink }}>{camera.model}</Text>
+        <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: c.ink }}>{camera.model}</Text>
         <TagLine tags={camera.tags} />
       </Pressable>
       <View style={{ height: 0.5, backgroundColor: c.sep }} />
       {cameraState(camera, roll) ? (
-        <View style={{ height: 36, borderRadius: 999, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: c.muted, fontSize: 14, fontWeight: '600' }}>{cameraState(camera, roll)}</Text>
+        <View style={{ height: 30, borderRadius: 999, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: c.muted, fontSize: 13, fontWeight: '600' }}>{cameraState(camera, roll)}</Text>
         </View>
       ) : roll ? (
-        <Pressable disabled={editing} onPress={() => nav.push({ type: 'roll', id: roll.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 36, minWidth: 0 }}>
+        <Pressable disabled={editing} onPress={() => nav.push({ type: 'roll', id: roll.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 30, minWidth: 0 }}>
           <Canister film={filmById(roll.filmId)} size={30} />
-          <Text numberOfLines={1} style={{ flex: 1, color: c.safelight, fontSize: 15, fontWeight: '600' }}>{rollFilmName(roll)}</Text>
+          <Text numberOfLines={1} style={{ flex: 1, color: c.safelight, fontSize: 12.5, fontWeight: '600' }}>{rollFilmName(roll)}</Text>
         </Pressable>
       ) : (
-        <Pressable disabled={editing} onPress={() => nav.loadFilm(camera.id)} style={({ pressed }) => ({ height: 36, borderRadius: 999, backgroundColor: c.soft,
+        <Pressable disabled={editing} onPress={() => nav.loadFilm(camera.id)} style={({ pressed }) => ({ height: 30, borderRadius: 999, backgroundColor: c.soft,
           flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
           <Icon name="plus" size={18} color={c.safelight} />
-          <Text style={{ color: c.safelight, fontSize: 15, fontWeight: '600' }}>필름 장착</Text>
+          <Text style={{ color: c.safelight, fontSize: 13, fontWeight: '600' }}>필름 장착</Text>
         </Pressable>
       )}
     </View>
@@ -373,7 +373,7 @@ function CameraRow({ camera, roll, editing }: { camera: Camera; roll?: Roll; edi
   const bleed = usePhotoIsCutout(camera.id, !!(camera.hasPhoto || camera.photo)) === false
   const nav = useNav()
   return (
-    <View style={{ minHeight: 52, paddingVertical: 12, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+    <View style={{ minHeight: 52, paddingVertical: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <Pressable disabled={editing} onPress={() => nav.push({ type: 'camera', id: camera.id })} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 }}>
         <View style={{ width: 68, borderRadius: 8, overflow: 'hidden' }}><CameraCover camera={camera} height={52} fill={bleed} /></View>
         <View style={{ flex: 1, minWidth: 0 }}>
