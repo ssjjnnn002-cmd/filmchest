@@ -36,11 +36,14 @@ export function Model3D({ profile, color, height = 240 }: { profile: ModelProfil
     controls.maxPolarAngle = Math.PI * 0.53
     state.current = { renderer, controls, camera }
     let frame = 0
+    // 바뀐 것이 있을 때만 그린다 (가만히 있을 때도 계속 그리면 화면 전체가 버벅인다)
+    let drawn: unknown
     const loop = () => {
       frame = requestAnimationFrame(loop)
       const s = state.current
       if (!s?.scene) return
-      controls.update()
+      if (!controls.update() && drawn === s.scene) return
+      drawn = s.scene
       renderer.render(s.scene, camera)
     }
     const resize = () => {
@@ -48,6 +51,7 @@ export function Model3D({ profile, color, height = 240 }: { profile: ModelProfil
       renderer.setSize(w, h, false)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
+      drawn = undefined
     }
     const ro = new ResizeObserver(resize)
     ro.observe(el)

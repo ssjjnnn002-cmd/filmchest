@@ -139,7 +139,7 @@ p { margin: 0; }
 }
 .navbar .nav-left { justify-self: start; display: flex; gap: 8px; }
 .navbar .nav-right { justify-self: end; display: flex; gap: 8px; }
-.navbar .nav-title { font-size: 17px; font-weight: 600; opacity: 0; transition: opacity .15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 50vw; }
+.navbar .nav-title { font-size: 17px; font-weight: 600; opacity: 0; transition: opacity .15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(50vw, calc(100vw - 2 * var(--gutter) - 2 * var(--nav-side, 44px) - 16px)); }
 .navbar.scrolled .nav-title { opacity: 1; }
 .large-title { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; padding: 6px 2px 14px; }
 @media (min-width: 900px) { .navbar { padding-top: 20px; margin: 0 -32px; padding-inline: 32px; } }
@@ -1071,7 +1071,7 @@ body:has(.mr-overlay) .sheet-root, body:has(.mr-overlay) .alert-backdrop { z-ind
   .tab svg { width: 31px; height: 31px; }
   .tab { gap: 0; font-size: 10px; }
 }
-.large-title { padding: 4px 2px 10px; }
+.large-title { padding: 4px 2px 10px; transition: opacity .12s linear; }
 .glass-btn svg { width: 27px; height: 27px; }
 .glass-btn.back svg { width: 27px; height: 27px; stroke-width: 2.2; }
 .glass-group > button svg, .glass-group > div > button svg { width: 27px; height: 27px; }
@@ -1275,12 +1275,13 @@ input[type="date"].input::-webkit-calendar-picker-indicator, input[type="datetim
 .darkroom-print img { display: block; width: 100%; filter: grayscale(.2); animation: develop 1.4s ease-out both; }
 @keyframes print-in { from { transform: translateY(40vh); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes develop { from { opacity: 0; filter: grayscale(.2) contrast(.35) brightness(1.35) } to { opacity: 1; filter: grayscale(.2) contrast(1.1) brightness(1) } }
-.darkroom-status { position: absolute; z-index: 2; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); width: min(56vw, 260px); display: grid; justify-items: center; gap: 10px; color: rgb(255 150 120); }
+.darkroom-status { position: absolute; z-index: 2; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); width: 220px; display: grid; justify-items: center; gap: 10px; color: rgb(255 158 128); }
 .darkroom-status b { font-size: 17px; font-weight: 600; white-space: nowrap; }
 .darkroom-status span { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .darkroom-status .progress { justify-self: stretch; height: 4px; background: rgb(255 255 255 / .15); }
 .darkroom-status .progress i { background: currentColor; }
-.darkroom.lights .darkroom-status { color: rgb(255 255 255 / .85); }
+.darkroom.lights .darkroom-status { color: #fff; }
+.darkroom.lights .darkroom-status span { font-size: 17px; }
 .darkroom-plain { position: absolute; z-index: 2; display: grid; justify-items: center; gap: 18px; color: #fff; }
 .darkroom-plain b { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .darkroom-plain .spinner { width: 34px; height: 34px; border-color: rgb(255 255 255 / .25); border-top-color: #fff; }
@@ -1293,3 +1294,61 @@ input[type="date"].input::-webkit-calendar-picker-indicator, input[type="datetim
   padding: 2px 10px; border-radius: 999px; background: #FF8A00; color: #fff;
   font-size: 11px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
 }
+
+/* ===== 아이폰 앱과 구성 맞춤 (1.6.3) ===== */
+/* 메뉴: 누른 버튼 자리에서 펼쳐진다 */
+.menu { top: 0; min-width: 250px; border-radius: 30px; padding-block: 10px; }
+.menu .row { min-height: 42px; padding-block: 8px; }
+/* 묶음 안 추천·태그 줄: 위에 구분선, 이름 알약과 × 알약을 따로 */
+.group > .suggest { padding: 12px 16px; gap: 8px; }
+.group > * + .suggest { background: linear-gradient(var(--sep), var(--sep)) center top / calc(100% - 32px) .5px no-repeat; }
+.group > .suggest + .field::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: .5px; background: var(--sep); }
+.group > .suggest + .field { position: relative; }
+.suggest .chip-row, .suggest .chip-row.active { height: 28px; padding: 0; gap: 2px; background: none; color: var(--muted); font-size: 15px; }
+.suggest .chip-row.active { color: var(--safelight); }
+.suggest .chip-row > * { height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; padding: 0 10px; background: var(--fill); white-space: nowrap; }
+.suggest .chip-row.active > * { background: var(--safelight-soft, rgb(224 86 46 / .16)); }
+.suggest .chip-row > .chip-x { width: 32px; padding: 0; color: inherit; }
+/* 스위치: 아이폰과 같은 넓은 알약 */
+.switch { width: 62px; height: 28px; border-radius: 14px; background: rgb(200 198 194); }
+.switch::after { width: 38px; height: 24px; border-radius: 12px; }
+.switch:checked::after { transform: translateX(20px); }
+/* 현상 스캔 줄 */
+button > .roll-row { flex: 1; }
+/* 스캔 불러오기 */
+.scan-summary { display: grid; gap: 10px; padding: 12px 16px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.scan-line { display: flex; align-items: center; gap: 14px; min-width: 0; font-size: 15px; color: var(--muted); }
+.scan-thumbs { display: flex; gap: 4px; padding: 6px; background: var(--film-base); overflow-x: auto; scrollbar-width: none; }
+.scan-thumbs img { width: 66px; height: 44px; object-fit: cover; flex: 0 0 auto; }
+.scan-strip { display: flex; gap: 6px; margin-inline: 8px; padding-block: 11px; overflow-x: auto; scrollbar-width: none; }
+.scan-thumbs::-webkit-scrollbar, .scan-strip::-webkit-scrollbar { display: none; }
+.btn.save { height: 34px; font-size: 17px; font-weight: 700; border-radius: 999px; }
+/* 암실: 불러오기 창 자리만 덮는다 */
+@media (max-width: 699px) { .darkroom { top: max(10px, env(safe-area-inset-top, 0px)); border-radius: 34px 34px 0 0; overflow: hidden; } }
+/* 폼: 고르는 칸은 강조색 + 위아래 화살표, 숫자는 붙은 −/+ 버튼 */
+.field > select.input { color: var(--safelight); padding-right: 18px; text-align-last: right;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e0562e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 9.5l5-5 5 5M7 14.5l5 5 5-5'/%3E%3C/svg%3E") right center / 15px no-repeat; }
+.toggle > .grow { flex: 1; min-width: 0; }
+.step-value { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stepper { display: inline-flex; align-items: center; width: 94px; height: 32px; border-radius: 16px; background: var(--fill); flex: 0 0 auto; }
+.stepper button { flex: 1; height: 32px; border: 0; background: none; color: var(--ink); font-size: 21px; line-height: 1; cursor: pointer; }
+.stepper button:disabled { opacity: .3; cursor: default; }
+.stepper i { width: 1px; height: 18px; background: var(--sep); }
+/* 필름 장착하기 */
+.camera-pick { background: none; }
+.camera-pick.on { background: var(--safelight-soft); }
+.group > .row.inline-note { min-height: 0; padding-block: 12px; font-size: 13px; color: var(--warn); gap: 8px; cursor: default; }
+.camera-strip { width: auto; margin-inline: 16px; padding: 15px 0; gap: 10px; }
+.camera-pick { padding: 6px; gap: 4px; line-height: 1.2; grid-template-rows: 56px auto; overflow: hidden; }
+.camera-pick.on { padding: 5px; }
+.film-grid.scroll { gap: 6px; padding: 15px 0; margin-inline: 16px; }
+.film-pick { border-radius: 10px; padding: 1px; }
+.film-pick > .film-text { display: block; height: 40px; min-height: 0; line-height: 13.5px; -webkit-line-clamp: none; }
+.film-text > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.film-text > .film-stock { display: block; }
+.suggest.shots { padding-block: 15px; }
+.suggest.shots .chip { height: 34px; border-radius: 17px; padding: 0 12px; font-size: 17px; font-weight: 400; color: var(--muted); background: var(--fill); box-shadow: none; }
+.suggest.shots .chip.active { color: var(--safelight); background: var(--safelight-soft); }
+.field > input[type="date"].input, .field > input[type="datetime-local"].input { flex: 0 1 auto; margin-left: auto; }
+.sheet .btn.ghost:disabled { opacity: 1; color: var(--muted); }
+.sheet .btn.ghost:disabled b { opacity: .7; }

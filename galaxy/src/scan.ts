@@ -4,7 +4,7 @@ import { db } from './data'
 import type { Camera, Frame, Lens, Original, Roll } from './core/types'
 import { cameraAt, lensIdAt, uid } from './core/types'
 import { buildTimeline } from './core/timeline'
-import { formatFamily, group, isScanImage, isZipFile, readZip, type ReadProgress, type ScanResult, type ScanSet, type Unpacked } from './core/zip'
+import { formatFamily, group, isScanImage, isZipFile, type ReadProgress, type ScanResult, type ScanSet, type Unpacked } from './core/zip'
 import { readScanner, withRotation, writeMeta } from './core/exif'
 import { webTool } from './webTools'
 import { b64ToBytes, bytesToB64 } from './files'
@@ -12,6 +12,7 @@ import { filmById } from './core/films'
 import { meterShotAt } from './core/meter'
 import { clearFolder, fileSize, readBytes, readHead, removeFile, writeBytes } from './files'
 import type { PickedFile } from './pick'
+import { openZip, quickThumb, writeTagged } from './unzip'
 import { thumbOf } from './restore'
 
 export interface ImportProgress {
@@ -27,13 +28,13 @@ export async function readFiles(list: PickedFile[], onProgress?: ReadProgress): 
   const zip = list.find((f) => isZipFile({ name: f.name, type: f.mimeType })) ?? (
     list.length === 1 && !(list[0].mimeType ?? '').startsWith('image/') && !isScanImage(list[0].name) ? list[0] : undefined
   )
-  if (zip) return readZip(await readBytes(zip.uri), onProgress)
+  if (zip) return openZip(zip.uri, onProgress)
   const images = list.filter((f) => isScanImage(f.name) || (f.mimeType ?? '').startsWith('image/'))
   const files: Unpacked[] = []
   for (const [i, f] of images.entries()) {
     files.push({ name: f.name, uri: f.uri, head: readHead(f.uri), size: fileSize(f.uri) })
     onProgress?.({ done: i + 1, total: images.length })
-    if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0)) // 진행 상황이 화면에 그려질 틈
+    if (i % 2 === 1) await new Promise((r) => setTimeout(r, 16)) // 진행 상황이 화면에 그려질 틈
   }
   if (files.length === 0) throw new Error('사진 파일이 없어요.')
   return group(files)
@@ -67,9 +68,10 @@ export async function importScans(
   const sizes = new Map<string, number>()
 
   for (const f of files) {
-    await new Promise((r) => setTimeout(r, 0)) // 화면(암실 효과·진행 숫자)이 움직일 틈
+    await new Promise((r) => setTimeout(r, 16)) // 화면(암실 효과·진행 숫자)이 한 번 그려질 틈
     const info = timeline[f.index - 1]
-    const data = writeMeta(await readBytes(f.uri), {
+    const id = uid()
+    const { uri: blob, size } = await writeTagged(f.uri, 'originals', `${id}.${f.type || 'jpg'}`, {
       frame: f.index,
       frameCount: files.length,
       date: dateUnknown ? undefined : info.date,
@@ -87,16 +89,14 @@ export async function importScans(
       rollId: roll.id,
       exposure: meterShotAt(roll.meterShots, f.index, meterOffset),
     })
-    const id = uid()
-    const blob = writeBytes('originals', `${id}.${f.type || 'jpg'}`, data)
-    const { thumb, w, h } = await thumbOf(data, mime(f.type), id, blob)
+    const { thumb, w, h } = await quickThumb(blob, id) ?? await thumbOf(await readBytes(blob), mime(f.type), id, blob)
     frames.push({
       id, rollId: roll.id, index: f.index, thumb, takenAt: dateUnknown ? undefined : info.date,
-      locationName: info.location?.name, favorite: false, w, h, bytes: data.byteLength,
+      locationName: info.location?.name, favorite: false, w, h, bytes: size,
       name: f.name.split('/').pop(),
     })
     originals.push({ frameId: id, rollId: roll.id, blob })
-    bytes += data.byteLength
+    bytes += size
     if (w && h) sizes.set(`${w}x${h}`, (sizes.get(`${w}x${h}`) ?? 0) + 1)
     onProgress({ done: f.index, total: files.length })
   }
@@ -200,7 +200,7 @@ export async function refreshRollPhotoMeta(rollId: string): Promise<number> {
     if (!original || !info) continue
     const lensId = meterShotAt(roll.meterShots, fr.index, roll.meterOffset ?? 0)?.lensId ?? lensIdAt(roll, fr.index)
     const lens = lensId ? lenses.get(lensId) : undefined
-    const data = writeMeta(await readBytes(original.blob), {
+    await writeTagged(original.blob, 'originals', original.blob.split('/').pop() ?? `${fr.id}.jpg`, {
       frame: fr.index,
       frameCount: count,
       date: dateUnknown ? undefined : info.date,
@@ -218,7 +218,6 @@ export async function refreshRollPhotoMeta(rollId: string): Promise<number> {
       exposure: meterShotAt(roll.meterShots, fr.index, roll.meterOffset ?? 0),
       replace: true,
     })
-    writeBytes('originals', original.blob.split('/').pop() ?? `${fr.id}.jpg`, data)
     await db.frames.update(fr.id, { takenAt: dateUnknown ? fr.takenAt : info.date, locationName: info.location?.name, metaAt: now })
     changed += 1
   }

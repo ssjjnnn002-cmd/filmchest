@@ -17,9 +17,9 @@ export function SheetBtn({ label, onPress, accent, disabled }: { label: string; 
       height: 44, paddingHorizontal: 16, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
       backgroundColor: c.glass, borderWidth: 0.5, borderColor: c.glassLine,
       boxShadow: c.shadowGlass,
-      opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed && !disabled ? 0.96 : 1 }],
+      transform: [{ scale: pressed && !disabled ? 0.96 : 1 }],
     })}>
-      <Text style={{ color: c.safelight, fontSize: 17, fontWeight: accent ? '600' : '500' }}>{label}</Text>
+      <Text style={{ color: disabled ? c.faint : c.safelight, fontSize: 17, fontWeight: accent ? '600' : '500' }}>{label}</Text>
     </Pressable>
   )
 }
@@ -144,7 +144,7 @@ export function OverlayBoundary({ children, style }: { children: ReactNode; styl
   useEffect(() => () => { boundaryStores.delete(bid.current) }, [])
   return (
     <HostContext.Provider value={host}>
-      <View style={[{ flex: 1 }, style]}>
+      <View {...trackTap} style={[{ flex: 1 }, style]}>
         {children}
         <OverlayLayers bid={bid.current} />
       </View>
@@ -393,13 +393,13 @@ export function Menu({ items, onClose, anchor }: {
     <Pressable onPress={onClose} style={{ flex: 1 }}>
       <Animated.View style={{ position: 'absolute', ...(anchor
         ? (anchor.x + anchor.w / 2 < screenW / 2 ? { left: Math.max(8, anchor.x) } : { right: Math.max(8, screenW - anchor.x - anchor.w) })
-        : { right: 16 }), top: anchor ? anchor.y + anchor.h + 6 : insets.top + 10 + 52, minWidth: 220, borderRadius: 26, overflow: 'hidden', boxShadow: '0px 12px 40px rgba(0,0,0,0.2)', transformOrigin: origin, opacity: scale.interpolate({ inputRange: [0.4, 0.8], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale }] }}>
-        <Glass intensity={40} tint={c.dark ? 'dark' : 'light'} style={{ backgroundColor: c.glass, paddingVertical: 8 }}>
+        : { right: 16 }), top: anchor ? anchor.y : insets.top + 10, minWidth: 250, borderRadius: 30, overflow: 'hidden', boxShadow: '0px 12px 40px rgba(0,0,0,0.2)', transformOrigin: origin, opacity: scale.interpolate({ inputRange: [0.4, 0.8], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale }] }}>
+        <Glass intensity={40} tint={c.dark ? 'dark' : 'light'} style={{ backgroundColor: c.glass, paddingVertical: 10 }}>
           {items.map((it, i) => [
             // 칸 사이는 얇은 선 (아이폰 메뉴와 같음)
             it.section ? <View key={`sep-${i}`} style={{ height: 1, marginHorizontal: 16, marginVertical: 6, backgroundColor: c.sep }} /> : null,
             <Pressable key={`${i}-${it.label}`} onPress={() => { onClose(); it.onPress() }}
-              style={({ pressed }) => ({ minHeight: 46, paddingVertical: 10, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: pressed ? c.fill : 'transparent',
+              style={({ pressed }) => ({ minHeight: 42, paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: pressed ? c.fill : 'transparent',
                 paddingLeft: 22 })}>
               {/* 고르는 메뉴(보기 방식 등): 왼쪽 체크 · 아이콘 · 이름 (아이폰 메뉴와 같은 모양) */}
               {marks ? <View style={{ width: 18 }}>{it.checked ? <Icon name="check" size={18} color={c.ink} /> : null}</View> : null}

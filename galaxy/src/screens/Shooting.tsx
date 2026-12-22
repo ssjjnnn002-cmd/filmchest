@@ -21,7 +21,7 @@ import { SettingsButton } from './Settings'
 
 export function Shooting() {
   const nav = useNav()
-  const rolls = useLiveQuery(async () => (await db.rolls.where('status').equals('loaded').reverse().sortBy('loadedAt')).filter(kept), [])
+  const rolls = useLiveQuery(() => (db.rolls.where('status').equals('loaded').reverse().sortBySync('loadedAt')).filter(kept), [])
   return (
     <Page title="촬영 중" left={<SettingsButton />} actions={<GlassBtn icon="plus" label="필름 장착하기" onPress={() => nav.loadFilm()} />}>
       {rolls === undefined ? <Skeleton height={160} /> : null}

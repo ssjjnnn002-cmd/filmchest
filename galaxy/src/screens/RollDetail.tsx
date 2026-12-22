@@ -1,6 +1,6 @@
 // 웹 pages/RollDetail.tsx
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, Switch, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Text } from '../text'
 import { TextInput } from '../textInput'
 import Svg, { Path } from 'react-native-svg'
@@ -13,7 +13,7 @@ import { ManualRecord, RollShotEdit } from './ManualRecord'
 import { bytesText, cameraName, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations } from '../core/display'
 import { resolvedDays, span } from '../core/rangeEdit'
 import { orderedDays } from '../core/timeline'
-import { Btn, CameraCover, Canister, DateInput, Field, Footnote, Group, Progress, Row, RowText, Section, Segmented, StatusBadge, Sub } from '../kit'
+import { Btn, CameraCover, Canister, DateInput, Field, Footnote, Group, IosSwitch, Progress, Row, RowText, Section, Segmented, StatusBadge, Sub, StepRow } from '../kit'
 import { Icon } from '../icons'
 import { Page } from '../page'
 import { Confirm, Menu, Sheet, SheetBtn } from '../overlay'
@@ -237,8 +237,7 @@ export function RollDetail({ id }: { id: string }) {
       <Section title="메모" right={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 13, color: c.muted }}>목록에서 표시하기</Text>
-          <Switch value={!!roll.noteInList} onValueChange={(v) => { void db.rolls.update(id, { noteInList: v || undefined }) }}
-            trackColor={{ true: c.safelight }} thumbColor="#fff" />
+          <IosSwitch value={!!roll.noteInList} onChange={(v) => { void db.rolls.update(id, { noteInList: v || undefined }) }} />
         </View>
       }>
         <Group>
@@ -350,7 +349,7 @@ function RollFilmPick({ roll, format, onClose }: { roll: Roll; format: FilmForma
 function RollRevert({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   const c = useTheme()
   const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((x) => !x.deletedAt).toArray(), []) ?? []
-  const loaded = useLiveQuery(async () => (await db.rolls.where('status').equals('loaded').toArray()).filter((r) => !r.deletedAt && r.id !== roll.id), [roll.id]) ?? []
+  const loaded = useLiveQuery(() => (db.rolls.where('status').equals('loaded').toArraySync()).filter((r) => !r.deletedAt && r.id !== roll.id), [roll.id]) ?? []
   const frameCount = useLiveQuery(() => db.frames.where('rollId').equals(roll.id).count(), [roll.id]) ?? 0
   const lens = useLiveQuery(() => (roll.lensId ? db.lenses.get(roll.lensId) : undefined), [roll.lensId])
   const next = Math.max(0, ...(roll.meterShots ?? []).map((s) => s.pos), frameCount, roll.frameCount ?? 0) + 1
@@ -407,12 +406,7 @@ function RollRevert({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       {moving ? (
         <Section foot={start <= 1 ? '1번부터면 롤 카메라를 바꿔요.' : `${start - 1}번까지는 ${cameraAt(roll, start - 1).model ?? ''}로 남아요.`}>
           <Group>
-            <View style={{ minHeight: 52, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Text style={{ flex: 1, fontSize: 17, color: c.ink }}>이 카메라로 찍는 컷</Text>
-              <Btn label="−" kind="ghost" size="small" disabled={start <= 1} onPress={() => setStart((n) => Math.max(1, n - 1))} />
-              <Text style={{ minWidth: 64, textAlign: 'center', fontSize: 17, color: c.ink }}>{start}번부터</Text>
-              <Btn label="+" kind="ghost" size="small" onPress={() => setStart((n) => Math.min(99, n + 1))} />
-            </View>
+            <StepRow label="이 카메라로 찍는 컷" value={`${start}번부터`} lowDone={start <= 1} highDone={start >= 99} onStep={(d) => setStart((n) => Math.min(99, Math.max(1, n + d)))} />
           </Group>
         </Section>
       ) : null}
@@ -423,7 +417,7 @@ function RollRevert({ roll, onClose }: { roll: Roll; onClose: () => void }) {
 function RollCameraPick({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   const c = useTheme()
   const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((x) => !x.deletedAt).toArray(), []) ?? []
-  const busyIds = useLiveQuery(async () => new Set((await db.rolls.where('status').equals('loaded').toArray()).filter((r) => !r.deletedAt && r.id !== roll.id).map((r) => r.cameraId)), [roll.id]) ?? new Set<string | undefined>()
+  const busyIds = useLiveQuery(() => new Set((db.rolls.where('status').equals('loaded').toArraySync()).filter((r) => !r.deletedAt && r.id !== roll.id).map((r) => r.cameraId)), [roll.id]) ?? new Set<string | undefined>()
   const lens = useLiveQuery(() => (roll.lensId ? db.lenses.get(roll.lensId) : undefined), [roll.lensId])
   const pick = async (x: Camera) => {
     if (x.id !== roll.cameraId) {
@@ -468,8 +462,9 @@ function ShotsSection({ roll, format, onEdit, onAll }: { roll: Roll; format: Fil
   const shots = byNumber(roll.meterShots ?? [])
   const recent = roll.status === 'loaded' && shots.length > 6 ? byNumber([...shots].sort((a, b) => b.order - a.order).slice(0, 5)) : shots
   const { capacity } = meterProgress(shots.length, format, roll.exposures)
+  const c = useTheme()
   return (
-    <Section title="컷 기록" right={shots.length ? <Sub>{shots.length} / {capacity}컷</Sub> : undefined}>
+    <Section title="컷 기록" right={shots.length ? <Text style={{ color: c.muted, fontSize: 17, fontWeight: '600' }}>{shots.length} / {capacity}컷</Text> : undefined}>
       <Group>
         {shots.length === 0 ? <Row static><Sub>상세 기록에서 찍으면 여기에 쌓여요.</Sub></Row> : null}
         {recent.map((s) => <ShotRow key={s.pos} shot={s} prewind={!!roll.meterPrewind} onPress={() => onEdit(s.pos)} />)}

@@ -152,7 +152,7 @@ export function App() {
     setActiveZipId(active)
   }
 
-  const rolls = useLiveQuery(async () => (await db.rolls.toArray()).filter(kept), []) ?? []
+  const rolls = useLiveQuery(() => (db.rolls.toArraySync()).filter(kept), []) ?? []
   // 내가 만든 필름: 바뀌면 다시 채운다 (웹 main.tsx)
   const customRows = useLiveQuery(() => db.customFilms.toArray(), [])
   useMemo(() => { if (customRows) setCustomFilms(customRows) }, [customRows])
@@ -322,7 +322,7 @@ export function App() {
         }} />
       )}
       {incomingPhotos && <PhotoImportFlow photos={incomingPhotos} onClose={() => setIncomingPhotos(null)} />}
-      {incoming && <IncomingImport files={incoming} onClose={() => { setIncoming(null); clearFolder('picked') }} />}
+      {incoming && <IncomingImport files={incoming} onClose={() => { setIncoming(null); clearFolder('picked'); clearFolder('incoming'); clearFolder('zip-preview') }} />}
       {importReq && <ImportFlow files={importReq.files} rollId={importReq.rollId} onClose={() => { setImportReq(null); clearFolder('picked') }} />}
       {activeZip && (
         <ArchiveImport key={activeZip.id} presetFile={activeZip.file}

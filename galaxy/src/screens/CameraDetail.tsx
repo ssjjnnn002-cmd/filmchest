@@ -23,13 +23,13 @@ import { useTheme } from '../theme'
 import { PressMenu } from '../PressMenu'
 import { SwipeRow } from '../SwipeRow'
 import { CameraEdit } from './CameraEdit'
-import { batteryDue } from './Library'
+import { batteryAge, batteryDue } from './Library'
 
 export function CameraDetail({ id }: { id: string }) {
   const c = useTheme()
   const nav = useNav()
   const camera = useLiveQuery(() => db.cameras.get(id), [id])
-  const rolls = useLiveQuery(async () => (await db.rolls.where('cameraId').equals(id).reverse().sortBy('loadedAt')).filter(kept), [id]) ?? []
+  const rolls = useLiveQuery(() => (db.rolls.where('cameraId').equals(id).reverse().sortBySync('loadedAt')).filter(kept), [id]) ?? []
   const allLenses = useLiveQuery(() => db.lenses.orderBy('createdAt').toArray(), []) ?? []
   const photo = useCameraPhoto(id, !!(camera?.hasPhoto || camera?.photo))
   const [editing, setEditing] = useState(false)
@@ -56,7 +56,7 @@ export function CameraDetail({ id }: { id: string }) {
       <View style={{ alignItems: 'center', gap: 4, marginBottom: 8 }}>
         {photo
           ? <CameraCover camera={camera} height={240} />
-          : <View style={{ width: '100%' }}><Model3D profile={profileFor(camera.brand, camera.model, camera.style)} color="#1C1C1E" height={260} /></View>}
+          : <View style={{ width: '100%', marginVertical: 10 }}><Model3D profile={profileFor(camera.brand, camera.model, camera.style)} color="#1C1C1E" height={240} /></View>}
         <Text style={{ fontSize: 24, fontWeight: '700', marginTop: 4, color: c.ink, textAlign: 'center' }}>{camera.brand} {camera.model}</Text>
         <Sub>{[formatInfo[camera.format].name, camera.mount ? `${camera.mount} 마운트` : camera.fixedLens].filter(Boolean).join(' · ')}</Sub>
       </View>
@@ -69,7 +69,7 @@ export function CameraDetail({ id }: { id: string }) {
             <Row static value={camera.battery}><RowText>배터리</RowText></Row>
           ) : [
             <Row key="kind" static value={camera.battery ?? '모름'}><RowText>종류</RowText></Row>,
-            <OptionalDate key="at" label="마지막 교체" value={camera.batteryAt} max={Date.now()}
+            <OptionalDate key="at" label="마지막 교체" sub={batteryAge(camera.batteryAt)} warn={batteryDue(camera)} value={camera.batteryAt} max={Date.now()}
               onChange={(v) => db.cameras.update(id, { batteryAt: v })} />,
             <Row key="now" onPress={() => setConfirmBattery(true)}>
               <Icon name="battery" size={20} color={c.safelight} /><RowText color={c.safelight}>오늘 교체함</RowText>

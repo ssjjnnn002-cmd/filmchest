@@ -10,7 +10,7 @@ import { filmFits } from '../core/optics'
 import { filmLotSortTitle, filmPickSections, filmStockGroupOf, filmStockGroups, groupTitle, type FilmLotSort, type FilmPickItem, type GearGroup } from '../core/gearGroup'
 import { formatFamily } from '../core/types'
 import { getPref, setPref } from '../platform'
-import { Canister } from './common'
+import { Canister, Icon } from './common'
 import { searchMatch } from '../core/searchAlias'
 
 const sorts = Object.keys(filmLotSortTitle) as FilmLotSort[]
@@ -115,10 +115,8 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
                 <button key={`${f.id}|${x.format ?? ''}`} type="button" className={`film-pick ${isOn(x) ? 'on' : ''}`}
                   onClick={() => onPick(f.id, x.format ?? (filmFits(f.formats, format) ? undefined : f.formats[0]))}>
                   <Canister film={f} format={fmtOf(x)} cover />
-                  <span>{filmDisplayName(f)}</span>
-                  <small className="film-stock">
-                    {(stock[f.id] ?? 0) > 0 ? `재고 ${stock[f.id]}롤` : ''}
-                  </small>
+                  <span className="film-text"><span>{filmDisplayName(f)}</span>
+                    {(stock[f.id] ?? 0) > 0 && <small className="film-stock">재고 {stock[f.id]}롤</small>}</span>
                 </button>
               ) })}
               {i === all.length - 1 && (
@@ -137,7 +135,7 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
         )}
         <button type="button" className="row" style={{ justifyContent: 'center', color: 'var(--safelight)' }}
           onClick={() => { setShowAll(!showAll); setSearch('') }}>
-          {showAll ? '접기' : `더보기 (${stocks.length}종)`}
+          <Icon name={showAll ? 'moreUp' : 'moreDown'} size={22} /> {showAll ? '접기' : `더보기 (${stocks.length}종)`}
         </button>
       </div>
       {footer}

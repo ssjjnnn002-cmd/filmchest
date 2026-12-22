@@ -68,11 +68,13 @@ struct CameraCoverView: View {
             SpinViewer(frames: camera.spinFrames)
         } else if let data = camera.coverImageData {
             let photoOnly = camera.spinData == nil
+            // 칸을 꽉 채운 사진은 옮겨도 가장자리에 빈틈이 생기지 않게 확대한 만큼만 옮긴다 (세 앱 같음)
+            let room = fill ? max(0, camera.photoScale - 1) / 2 : .infinity
             GeometryReader { geo in
                 CameraImageView(data: data, fill: fill)
                     .scaleEffect(photoOnly ? camera.photoScale : 1)
-                    .offset(x: photoOnly ? camera.photoOffsetX * geo.size.width : 0,
-                            y: photoOnly ? camera.photoOffsetY * geo.size.height : 0)
+                    .offset(x: photoOnly ? min(room, max(-room, camera.photoOffsetX)) * geo.size.width : 0,
+                            y: photoOnly ? min(room, max(-room, camera.photoOffsetY)) * geo.size.height : 0)
                     .frame(width: geo.size.width, height: geo.size.height)
             }
             .clipped()

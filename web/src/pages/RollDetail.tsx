@@ -7,7 +7,7 @@ import { exposureText, meterFrameTitle, meterProgress, meterShotsByOrder, shotRo
 import { ManualRecord, RollShotEdit } from './ManualRecord'
 import { features } from '../core/features'
 import { RollGalleryButton } from '../ui/GallerySave'
-import { CameraCover, Canister, cameraName, Confirm, Sheet, toInputDate, GlassGroup, Icon, PageHeader, StatusBadge, bytesText, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations } from '../ui/common'
+import { CameraCover, Canister, cameraName, Confirm, Sheet, toInputDate, GlassGroup, Icon, PageHeader, StatusBadge, bytesText, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations, StepRow } from '../ui/common'
 import { DayEdit, LabDropOff, LabField, LensChangeEdit, LocationGap, PlaceEdit, rememberLab, ShotsField } from './Editors'
 import { RollProjects } from './Projects'
 import { CustomFilmEdit } from './CustomFilmEdit'
@@ -448,12 +448,7 @@ function RollRevert({ roll, onClose }: { roll: Roll; onClose: () => void }) {
       {moving && (
         <div className="section">
           <div className="group">
-            <div className="row static">
-              <span className="grow">이 카메라로 찍는 컷</span>
-              <button className="btn ghost small" aria-label="하나 빼기" disabled={start <= 1} onClick={() => setStart((n) => Math.max(1, n - 1))}>−</button>
-              <span className="value" style={{ minWidth: 56, textAlign: 'center' }}>{start}번부터</span>
-              <button className="btn ghost small" aria-label="하나 더하기" onClick={() => setStart((n) => Math.min(99, n + 1))}>+</button>
-            </div>
+            <StepRow label="이 카메라로 찍는 컷" value={`${start}번부터`} lowDone={start <= 1} highDone={start >= 99} onStep={(d) => setStart((n) => Math.min(99, Math.max(1, n + d)))} />
           </div>
           <p className="footnote">{start <= 1 ? '1번부터면 롤 카메라를 바꿔요.' : `${start - 1}번까지는 ${cameraAt(roll, start - 1).model ?? ''}로 남아요.`}</p>
         </div>
@@ -510,7 +505,7 @@ function ShotsSection({ roll, format, onEdit, onAll }: { roll: Roll; format: Fil
   const { capacity } = meterProgress(shots.length, format, roll.exposures)
   return (
     <div className="section">
-      <h2 className="section-title"><span>컷 기록</span>{shots.length > 0 && <span className="sub" style={{ fontWeight: 600 }}>{shots.length} / {capacity}컷</span>}</h2>
+      <h2 className="section-title"><span>컷 기록</span>{shots.length > 0 && <span>{shots.length} / {capacity}컷</span>}</h2>
       <div className="group">
         {shots.length === 0 && <div className="row static sub">상세 기록에서 찍으면 여기에 쌓여요.</div>}
         {recent.map((s) => <ShotRow key={s.pos} shot={s} prewind={!!roll.meterPrewind} onClick={() => onEdit(s.pos)} />)}

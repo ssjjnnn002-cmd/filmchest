@@ -29,7 +29,7 @@ export async function saveRollToGallery(rollId: string, title: string, old: stri
 export const galleryMessage = (r: GalleryResult & { total: number }) =>
   r.denied ? '설정에서 사진 권한을 허용해 주세요'
     : !r.saved ? `갤러리에 저장하지 못했어요${r.error ? `. ${r.error}` : ''}`
-      : r.saved < r.total ? `${r.total}장 중 ${r.saved}장만 갤러리에 저장했어요` : `갤러리에 ${r.saved}장 저장했어요`
+      : r.saved < r.total ? `${r.total}장 중 ${r.saved}장만 갤러리에 저장했어요${r.error ? `. ${r.error}` : ''}` : `갤러리에 ${r.saved}장 저장했어요`
 
 export function RollGalleryButton({ rollId, title, onToast, block }: {
   rollId: string

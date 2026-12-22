@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Sheet } from '../ui/common'
+import { Sheet, StepRow } from '../ui/common'
 import { ArchiveImport } from './ArchiveImport'
 import { reuseNextOverlay } from '../backStack'
 import { useNav } from '../App'
@@ -40,13 +40,7 @@ function PhotoSplit({ photos, onCancel, onDone }: { photos: File[]; onCancel: ()
       right={<button className="btn ghost" disabled={sets.every((s) => !s.length)} onClick={() => onDone(sets.filter((s) => s.length))}><b>다음</b></button>}>
       <div className="section">
         <div className="group">
-          <div className="toggle">
-            <span>롤 수 · {count}롤</span>
-            <span style={{ display: 'flex', gap: 8 }}>
-              <button className="btn small" disabled={count <= 1} onClick={() => spread(count - 1)}>−</button>
-              <button className="btn small" disabled={count >= Math.min(photos.length, 20)} onClick={() => spread(count + 1)}>+</button>
-            </span>
-          </div>
+          <StepRow label={`롤 수 · ${count}롤`} lowDone={count <= 1} highDone={count >= Math.min(photos.length, 20)} onStep={(d) => spread(count + d)} />
         </div>
         {count > 1 && (
           <>

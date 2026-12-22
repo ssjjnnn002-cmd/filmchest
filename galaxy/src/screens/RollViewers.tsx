@@ -20,7 +20,7 @@ import { Btn, Field, Group, Section, Segmented, Toggle } from '../kit'
 import { Icon } from '../icons'
 import { FullModal, iosCurve, Menu, OverlayBoundary, Sheet, SheetBtn } from '../overlay'
 import { RollShotEdit } from './ManualRecord'
-import { b64ToBytes, bytesToB64, readBytes, writeBytes } from '../files'
+import { b64ToBytes, bytesToB64, readB64, readBytes, writeBytes } from '../files'
 import { saveFileNow } from '../platform'
 import { saveImagesToGallery } from '../gallery'
 import { webTool } from '../webTools'
@@ -375,7 +375,7 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
   useEffect(() => {
     let cancelled = false
     const t = setTimeout(async () => {
-      thumbs.current ??= await Promise.all(frames.map((f) => (f.thumb ? readBytes(f.thumb).then(bytesToB64).catch(() => null) : null)))
+      thumbs.current ??= await Promise.all(frames.map((f) => (f.thumb ? readB64(f.thumb).catch(() => null) : null)))
       const data = await webTool<string>('contactSheet', {
         images: thumbs.current, format: rollCameraFormat(camera, roll), stock: rollFilm(roll),
         options: {
@@ -468,31 +468,39 @@ export function ContactSheetView({ roll, frames, onClose }: { roll: Roll; frames
 }
 
 
+/** 만들어 둔 밀착 인화지. 사진이 그대로면 다시 만들지 않고 바로 보여 준다 */
+const madeSheets = new Map<string, { uri: string; aspect: number }>()
+
 /** 롤 화면 '밀착 인화지' 보기: 화면 그대로 인화지로 바꿔 본다. 흰/검은 배경, 루페 (웹 InlineContactSheet) */
 export function InlineContactSheet({ roll, frames, loupe }: { roll: Roll; frames: Frame[]; loupe: boolean }) {
   const c = useTheme()
   const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
   // 종이는 앱 테마를 따른다 (밝으면 흰색, 어두우면 검정)
   const dark = c.dark
-  const [uri, setUri] = useState<string>()
-  const [aspect, setAspect] = useState(3)
-  const thumbs = useRef<(string | null)[] | null>(null)
+  const key = [roll.id, dark, rollCameraFormat(camera, roll), roll.filmId, ...frames.map((f) => f.thumb ?? f.id)].join('|')
+  const [made, setMade] = useState(madeSheets.get(key))
+  const uri = made?.uri, aspect = made?.aspect ?? 3
 
   useEffect(() => {
     let cancelled = false
+    const ready = madeSheets.get(key)
+    if (ready) { setMade(ready); return }
+    if (!frames.length) return
     void (async () => {
-      thumbs.current ??= await Promise.all(frames.map((f) => (f.thumb ? readBytes(f.thumb).then(bytesToB64).catch(() => null) : null)))
+      const images = await Promise.all(frames.map((f) => (f.thumb ? readB64(f.thumb).catch(() => null) : null)))
       const data = await webTool<string>('contactSheet', {
-        images: thumbs.current, format: rollCameraFormat(camera, roll), stock: rollFilm(roll), options: { width: 2400, dark, marginRatio: 0.035 },
+        images, format: rollCameraFormat(camera, roll), stock: rollFilm(roll), options: { width: 2400, dark, marginRatio: 0.035 },
       }).catch(() => undefined)
-      if (cancelled || !data) return
+      if (!data) return
       const u = writeBytes('sheets', `${roll.id}-inline-${Date.now()}.jpg`, b64ToBytes(data))
-      Image.getSize(u, (w, h) => setAspect(w / Math.max(h, 1)), () => {})
-      setUri(u)
+      const size = await Image.getSize(u).catch(() => ({ width: 3, height: 1 }))
+      const next = { uri: u, aspect: size.width / Math.max(size.height, 1) }
+      madeSheets.set(key, next)
+      if (!cancelled) setMade(next)
     })()
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frames, camera, dark])
+  }, [key])
 
   return (
     <View style={{ marginBottom: 12, zIndex: 5 }}>

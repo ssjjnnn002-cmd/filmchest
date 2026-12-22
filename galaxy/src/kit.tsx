@@ -3,7 +3,7 @@ import { Children, createContext, Fragment, isValidElement, useContext, useEffec
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import Slider from '@react-native-community/slider'
 import { notifyFieldFocus } from './fieldFocus'
-import { ActivityIndicator, Animated, Image, Pressable, ScrollView, View, type TextInputProps, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Animated, Image, Pressable, ScrollView, View, type ImageSourcePropType, type TextInputProps, type ViewStyle } from 'react-native'
 import { FullModal } from './overlay'
 import { Text } from './text'
 import { TextInput } from './textInput'
@@ -16,7 +16,7 @@ import type { FilmStock } from './core/films'
 import { canisterShots } from './canisterShots'
 import { modelShots } from './modelShots'
 import { modelHash, profileFor } from './core/profiles'
-import { useCameraPhoto } from './files'
+import { b64ToBytes, filePath, fileSize, useCameraPhoto, writeBytes } from './files'
 import { webTool } from './webTools'
 
 /** .section: 위아래 22, 회색 제목(15/600), 아래 작은 설명 */
@@ -46,8 +46,7 @@ export function Footnote({ children, warn }: { children: ReactNode; warn?: boole
 /** .group: 흰 둥근 묶음. 줄 사이에 왼쪽 18 띄운 구분선 */
 /** 묶음 안에 있는지 (웹 .suggest: 묶음 안 칩 줄은 여백·작은 회색 칩) */
 const InGroup = createContext(false)
-const isChips = (x: unknown) => isValidElement(x) && x.type === Chips
-export function Group({ children, style, plain }: { children: ReactNode; style?: ViewStyle; /** 구분선 없이 */ plain?: boolean }) {
+export function Group({ children, style, plain, inset }: { /** 구분선이 시작하는 자리 (사진 있는 줄은 글자부터, 아이폰과 같음) */ inset?: number; children: ReactNode; style?: ViewStyle; /** 구분선 없이 */ plain?: boolean }) {
   const c = useTheme()
   const items = Children.toArray(children).filter((x) => isValidElement(x) || typeof x === 'string')
   return (
@@ -55,14 +54,19 @@ export function Group({ children, style, plain }: { children: ReactNode; style?:
       <View style={[{ backgroundColor: c.cell, borderRadius: 26, overflow: 'hidden' }, style]}>
         {items.map((child, i) => (
           <Fragment key={i}>
-            {/* 웹처럼 칩 줄 앞뒤에는 선을 긋지 않는다 (칩은 위 칸에 딸린 것) */}
-            {i > 0 && !plain && !isChips(child) && !isChips(items[i - 1]) ? <View style={{ height: 0.5, marginHorizontal: 16, backgroundColor: c.sep }} /> : null}
+            {i > 0 && !plain ? <Line inset={inset} /> : null}
             {child}
           </Fragment>
         ))}
       </View>
     </InGroup.Provider>
   )
+}
+
+/** 묶음 안 구분선 (여러 줄을 한 부품으로 넣을 때) */
+export function Line({ inset = 16 }: { inset?: number }) {
+  const c = useTheme()
+  return <View style={{ height: 0.5, marginLeft: inset, marginRight: 16, backgroundColor: c.sep }} />
 }
 
 /** .row: 누를 수 있는 한 줄 */
@@ -124,6 +128,31 @@ export function Field({ label, children, stack, suffix, ...input }: { label: str
   )
 }
 
+/** 아이폰 Stepper 줄: 이름 · 값 · [− | +] */
+export function StepRow({ label, value, onStep, lowDone, highDone, disabled, children }: {
+  label: string; value?: string; onStep: (d: 1 | -1) => void; lowDone?: boolean; highDone?: boolean; disabled?: boolean; children?: ReactNode
+}) {
+  const c = useTheme()
+  const btn = (sign: string, name: string, off: boolean | undefined, d: 1 | -1) => (
+    <Pressable accessibilityLabel={`${label} ${name}`} disabled={off} onPress={() => onStep(d)} hitSlop={6}
+      style={({ pressed }) => ({ flex: 1, height: 32, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.3 : pressed ? 0.5 : 1 })}>
+      <Text style={{ fontSize: 21, lineHeight: 26, color: c.ink }}>{sign}</Text>
+    </Pressable>
+  )
+  return (
+    <View style={{ minHeight: 52, paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <Text style={{ flex: 1, fontSize: 17, color: c.ink }} numberOfLines={1}>{label}</Text>
+      {value !== undefined ? <Text numberOfLines={1} style={{ fontSize: 17, color: c.muted, fontVariant: ['tabular-nums'] }}>{value}</Text> : null}
+      {children}
+      <View style={{ width: 94, height: 32, borderRadius: 16, backgroundColor: c.fill, flexDirection: 'row', alignItems: 'center' }}>
+        {btn('−', '줄이기', disabled || lowDone, -1)}
+        <View style={{ width: 1, height: 18, backgroundColor: c.sep }} />
+        {btn('+', '늘리기', disabled || highDone, 1)}
+      </View>
+    </View>
+  )
+}
+
 /** .toggle: 이름 + 스위치 */
 export function Toggle({ label, value, onChange, sub }: { label: string; value: boolean; onChange: (v: boolean) => void; sub?: string }) {
   const c = useTheme()
@@ -154,12 +183,12 @@ export function IosSwitch({ value, onChange }: { value: boolean; onChange: (v: b
 
 /** .btn */
 export function Btn({ label, onPress, kind, size, block, disabled, icon, light }: {
-  label: string; onPress: () => void; kind?: 'primary' | 'soft' | 'ghost' | 'danger'; size?: 'small' | 'large' | 'stack' | 'card' | 'next'; block?: boolean; disabled?: boolean; icon?: string; /** 덜 강조하는 버튼 (보통 굵기) */ light?: boolean
+  label: string; onPress: () => void; kind?: 'primary' | 'soft' | 'ghost' | 'danger'; size?: 'small' | 'large' | 'stack' | 'card' | 'next' | 'save'; block?: boolean; disabled?: boolean; icon?: string; /** 덜 강조하는 버튼 (보통 굵기) */ light?: boolean
 }) {
   const c = useTheme()
   const bg = kind === 'primary' ? c.safelight : kind === 'soft' ? c.soft : kind === 'ghost' || kind === 'danger' ? 'transparent' : c.fill
   const color = kind === 'primary' ? '#fff' : kind === 'soft' || kind === 'ghost' ? c.safelight : kind === 'danger' ? c.danger : c.ink
-  const height = size === 'large' ? 54 : size === 'stack' ? 50 : size === 'small' ? 32 : size === 'card' ? 34 : size === 'next' ? 46 : 40
+  const height = size === 'large' ? 54 : size === 'stack' ? 50 : size === 'small' ? 32 : size === 'card' || size === 'save' ? 34 : size === 'next' ? 46 : 40
   return (
     <Pressable disabled={disabled} onPress={() => watchWork(onPress())} style={({ pressed }) => ({
       height, paddingHorizontal: kind === 'ghost' ? 8 : size === 'small' || size === 'card' ? 12 : 18, borderRadius: size === 'large' || size === 'stack' ? 16 : 999,
@@ -168,18 +197,24 @@ export function Btn({ label, onPress, kind, size, block, disabled, icon, light }
       opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed && !disabled ? 0.97 : 1 }],
     })}>
       {icon ? <Icon name={icon} size={18} color={color} /> : null}
-      <Text style={{ color, fontSize: size === 'large' || size === 'next' ? 17 : size === 'stack' ? 16 : size === 'small' && kind !== 'ghost' ? 14 : 15, fontWeight: light ? '400' : '600', includeFontPadding: false }} numberOfLines={1}>{label}</Text>
+      <Text style={{ color, fontSize: size === 'large' || size === 'next' || size === 'save' ? 17 : size === 'stack' ? 16 : size === 'small' && kind !== 'ghost' ? 14 : 15, fontWeight: light ? '400' : size === 'save' ? '700' : '600', includeFontPadding: false }} numberOfLines={1}>{label}</Text>
     </Pressable>
   )
 }
 
 /** .chip */
-export function Chip({ label, active, icon, chevron, onPress, flat: flatProp }: {
+export function Chip({ label, active, icon, chevron, onPress, flat: flatProp, soft }: {
+  /** 묶음 안에서 하나 고르기 (아이폰 .bordered: 고르면 연한 강조색) */ soft?: boolean
   label: string; active?: boolean; icon?: string; chevron?: boolean; onPress: () => void; flat?: boolean
 }) {
   const groupFlat = useContext(ChipsFlat)
   const flat = flatProp ?? groupFlat
   const c = useTheme()
+  if (soft) return (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ height: 34, paddingHorizontal: 12, borderRadius: 17, justifyContent: 'center', backgroundColor: active ? c.soft : c.fill, opacity: pressed ? 0.6 : 1 })}>
+      <Text numberOfLines={1} style={{ color: active ? c.safelight : c.muted, fontSize: 17 }}>{label}</Text>
+    </Pressable>
+  )
   const color = active ? '#fff' : c.ink
   return (
     <Pressable onPress={onPress} style={({ pressed }) => ({
@@ -194,14 +229,15 @@ export function Chip({ label, active, icon, chevron, onPress, flat: flatProp }: 
   )
 }
 
-/** 이름 + × 를 한 알약에 (추천·붙인 태그. 웹 .chip-row) */
+/** 이름 알약과 × 알약 (추천·붙인 태그. 아이폰과 같은 모양) */
 export function TagPill({ label, active, onPress, onRemove, removeLabel }: { label: string; active?: boolean; onPress: () => void; onRemove: () => void; removeLabel: string }) {
   const c = useTheme()
-  const color = active ? c.safelight : c.ink
+  const color = active ? c.safelight : c.muted
+  const pill = { height: 28, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? c.soft : c.fill } as const
   return (
-    <View style={{ height: 28, borderRadius: 999, flexDirection: 'row', alignItems: 'center', backgroundColor: active ? c.soft : c.fill }}>
-      <Pressable onPress={onPress} style={{ height: 28, justifyContent: 'center', paddingLeft: 12 }}><Text numberOfLines={1} style={{ color, fontSize: 15 }}>{label}</Text></Pressable>
-      <Pressable onPress={onRemove} hitSlop={6} accessibilityLabel={removeLabel} style={{ height: 28, width: 28, alignItems: 'center', justifyContent: 'center' }}><Icon name="close" size={12} color={active ? c.safelight : c.muted} /></Pressable>
+    <View style={{ flexDirection: 'row', gap: 2 }}>
+      <Pressable onPress={onPress} style={{ ...pill, paddingHorizontal: 10 }}><Text numberOfLines={1} style={{ color, fontSize: 15 }}>{label}</Text></Pressable>
+      <Pressable onPress={onRemove} hitSlop={6} accessibilityLabel={removeLabel} style={{ ...pill, width: 32 }}><Icon name="close" size={13} color={color} /></Pressable>
     </View>
   )
 }
@@ -210,7 +246,7 @@ export function Chips({ children }: { children: ReactNode }) {
   const inGroup = useContext(InGroup)
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}
-      contentContainerStyle={inGroup ? { gap: 6, paddingHorizontal: 16, paddingBottom: 12 } : { gap: 8, paddingHorizontal: 2, paddingTop: 2, paddingBottom: 4 }}>
+      contentContainerStyle={inGroup ? { gap: 8, paddingHorizontal: 16, paddingVertical: 12 } : { gap: 8, paddingHorizontal: 2, paddingTop: 2, paddingBottom: 4 }}>
       <ChipsFlat.Provider value={inGroup}>{children}</ChipsFlat.Provider>
     </ScrollView>
   )
@@ -325,24 +361,30 @@ export function Canister({ film, format = '135', size = 48, cover, fill, thumb }
   // 목록에 있는 필름은 미리 그려 둔 상자 그림 (웹과 같은 그림), 직접 만든 필름은 웹 그림을 그 자리에서 그린다
   const pack = filmPack(format)
   const k = pack === 'roll' ? '120' : format === '110' ? '110' : format === 'sheet-45' ? '45' : format === 'sheet-810' ? '810' : pack === 'instant' ? 'inst' : '135'
-  const src = canisterShots[`${film.id}-${k}`]
-  if (src && thumb) return <Image source={src} resizeMode="cover" style={{ width: thumb[0], height: thumb[1], borderRadius: thumb[0] > 70 ? 10 : 6 }} accessibilityLabel={film.name} />
+  const baked = canisterShots[`${film.id}-${k}`]
+  if (!baked) return <DrawnCanister film={film} format={format} size={size} cover={cover} fill={fill} thumb={thumb} />
+  return <BoxImage src={baked} name={film.name} size={size} cover={cover} fill={fill} thumb={thumb} />
+}
+
+/** 필름 상자 그림을 칸 모양대로 놓는다 (미리 그린 것·직접 만든 필름 모두 같게) */
+function BoxImage({ src, name, size, cover, fill, thumb }: { src?: ImageSourcePropType; name: string; size: number; cover?: boolean; fill?: boolean; thumb?: [number, number] }) {
+  const c = useTheme()
+  if (thumb) return <Image source={src} resizeMode="cover" fadeDuration={0} style={{ width: thumb[0], height: thumb[1], borderRadius: thumb[0] > 70 ? 10 : 6, backgroundColor: src ? undefined : c.fill }} accessibilityLabel={name} />
   // 칸 너비에 맞춘 틀 안에 꽉 채운다 (그림 크기대로 커져 칸 밖으로 넘치지 않게).
   // 흰 상자(HP5 등)가 흰 카드에 묻혀 칸보다 작아 보이지 않게 테두리를 둔다.
-  if (src && (cover || fill)) return (
+  if (cover || fill) return (
     <View style={fill
       ? { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }
       : { alignSelf: 'stretch', aspectRatio: 1.6, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(0,0,0,0.14)' }}>
-      <Image source={src} resizeMode="cover" style={{ width: '100%', height: '100%' }} accessibilityLabel={film.name} />
+      {src ? <Image source={src} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} accessibilityLabel={name} /> : null}
     </View>
   )
-  if (src) return <Image source={src} resizeMode="contain" style={{ width: size, height: size }} accessibilityLabel={film.name} />
-  return <DrawnCanister film={film} format={format} size={size} />
+  return src ? <Image source={src} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size }} accessibilityLabel={name} /> : <View style={{ width: size, height: size }} />
 }
 
 // 직접 추가한 필름: 웹 canister.ts로 그린 그림
 const drawn = new Map<string, string>()
-function DrawnCanister({ film, format, size }: { film: FilmStock; format: FilmFormat; size: number }) {
+function DrawnCanister({ film, format, ...box }: { film: FilmStock; format: FilmFormat; size: number; cover?: boolean; fill?: boolean; thumb?: [number, number] }) {
   const key = `box|${film.id}|${film.name}|${film.iso}|${film.style.body}|${format}`
   const [uri, setUri] = useState(drawn.get(key))
   useEffect(() => {
@@ -352,18 +394,28 @@ function DrawnCanister({ film, format, size }: { film: FilmStock; format: FilmFo
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  return uri ? <Image source={{ uri }} resizeMode="contain" style={{ width: size, height: size }} accessibilityLabel={film.name} /> : <View style={{ width: size, height: size }} />
+  return <BoxImage src={uri ? { uri } : undefined} name={film.name} {...box} />
 }
 
 /** 렌즈 기본 모형 그림 (사진이 없는 렌즈, 웹과 같은 그림) */
 const lensShots = new Map<string, string>()
+/** 렌즈 그림 모양을 바꾸면 올린다 (남겨 둔 그림을 새로 그리게) */
+const LENS_DRAWING = 1
+const keyHash = (s: string) => { let a = 5381, b = 52711; for (let i = 0; i < s.length; i++) { a = (a * 33) ^ s.charCodeAt(i); b = (b * 31) ^ s.charCodeAt(i) } return (a >>> 0).toString(36) + (b >>> 0).toString(36) }
+const savedDrawing = (name: string) => { const uri = filePath('drawings', name); return fileSize(uri) > 0 ? uri : undefined }
 export function LensPicture({ brand, model, mount, width, height }: { brand: string; model: string; mount?: string; width: number | `${number}%`; height: number }) {
   const key = `${brand}|${model}|${mount ?? ''}`
-  const [uri, setUri] = useState(lensShots.get(key))
+  const name = `lens-${keyHash(`${LENS_DRAWING}|${key}`)}.png`
+  const [uri, setUri] = useState(() => lensShots.get(key) ?? savedDrawing(name))
   useEffect(() => {
-    if (lensShots.has(key)) { setUri(lensShots.get(key)); return }
+    const had = lensShots.get(key) ?? savedDrawing(name)
+    if (had) { lensShots.set(key, had); setUri(had); return }
     let live = true
-    webTool<string>('lensShot', { brand, model, mount: mount ?? '' }).then((u) => { lensShots.set(key, u); if (live) setUri(u) }).catch(() => {})
+    webTool<string>('lensShot', { brand, model, mount: mount ?? '' }).then((u) => {
+      let kept = u
+      try { kept = writeBytes('drawings', name, b64ToBytes(u.slice(u.indexOf(',') + 1))) } catch { /* 저장 못 하면 이번에만 */ }
+      lensShots.set(key, kept); if (live) setUri(kept)
+    }).catch(() => {})
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -385,10 +437,14 @@ export function CameraCover({ camera, height = 110, fill }: { camera: Camera; he
 
 function CoverPhoto({ uri, height, camera, fill }: { uri: string; height: number; camera: Camera; fill?: boolean }) {
   const [w, setW] = useState(0)
+  const scale = camera.photoScale ?? 1
+  // 칸을 꽉 채운 사진은 옮겨도 가장자리에 빈틈이 생기지 않게 확대한 만큼만 옮긴다 (세 앱 같음)
+  const room = fill ? Math.max(0, scale - 1) / 2 : Infinity
+  const shift = (v = 0) => Math.max(-room, Math.min(room, v))
   return (
     <View style={{ width: '100%', height, overflow: 'hidden' }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <Image source={{ uri }} resizeMode={fill ? 'cover' : 'contain'} style={{ width: '100%', height,
-        transform: [{ translateX: (camera.photoOffsetX ?? 0) * w }, { translateY: (camera.photoOffsetY ?? 0) * height }, { scale: camera.photoScale ?? 1 }] }} />
+        transform: [{ translateX: shift(camera.photoOffsetX) * w }, { translateY: shift(camera.photoOffsetY) * height }, { scale }] }} />
     </View>
   )
 }
@@ -402,8 +458,9 @@ export function Select<T extends string>({ value, options, onChange, color, titl
   const name = options.find(([k]) => k === value)?.[1] ?? ''
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} hitSlop={8} style={{ alignSelf: 'stretch', alignItems: 'flex-end' }}>
-        <Text numberOfLines={1} style={{ fontSize: 17, color: color ?? c.muted, textAlign: 'right' }}>{name}</Text>
+      <Pressable onPress={() => setOpen(true)} hitSlop={8} style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 4 }}>
+        <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 17, color: color ?? c.safelight, textAlign: 'right' }}>{name}</Text>
+        <Icon name="chevUpDown" size={16} color={color ?? c.safelight} />
       </Pressable>
       {open ? <OptionsModal title={title} value={value} options={options} onPick={(k) => { setOpen(false); onChange(k) }} onClose={() => setOpen(false)} /> : null}
     </>

@@ -37,7 +37,7 @@ export function Pending() {
           <div className="group">
             {nav.zipQueue.map((job) => (
               <div key={job.id} className="row static">
-                <button className="grow" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0 }}
+                <button className="grow" style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, color: 'inherit' }}
                   onClick={() => nav.resumeZip(job.id)}>
                   <b className="truncate" style={{ display: 'block' }}>{job.file.name}</b>
                   <span className="sub">{job.index} / {job.total}{nav.activeZipId === job.id ? ' · 지금' : ''}</span>
@@ -80,9 +80,9 @@ export function Pending() {
           <div className="group">
             {g.rolls.map((r) => (
               // 옆에 두면 이름이 잘려서 버튼은 아래에 넓게 (아이폰과 같음)
-              <div key={r.id} className="row static" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-                <button style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0 }}
-                  onClick={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /></button>
+              <div key={r.id} className="row static" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 19, paddingTop: 14 }}>
+                <button style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, color: 'inherit' }}
+                  onClick={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /><span style={{ color: 'var(--faint)', display: 'grid' }}><Icon name="chev" size={18} /></span></button>
                 <ScanButton rollId={r.id} label="불러오기" block />
               </div>
             ))}
@@ -96,9 +96,9 @@ export function Pending() {
           <div className="group">
             {finished.map((r) => (
               // 옆에 두면 이름이 잘려서 버튼은 아래에 넓게 (아이폰과 같음)
-              <div key={r.id} className="row static" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
-                <button style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0 }}
-                  onClick={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /></button>
+              <div key={r.id} className="row static" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 19, paddingTop: 14 }}>
+                <button style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, color: 'inherit' }}
+                  onClick={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /><span style={{ color: 'var(--faint)', display: 'grid' }}><Icon name="chev" size={18} /></span></button>
                 <button className="btn soft small" style={{ width: '100%' }} onClick={() => setDropOff(r)}>현상 방법 고르기</button>
               </div>
             ))}

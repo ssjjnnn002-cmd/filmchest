@@ -29,7 +29,7 @@ function setInProject(projectId: string, rollId: string, on?: boolean) {
 function Folder({ color, size = 26 }: { color: string; size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.2h7A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11Z" fill={color} />
+      <Path d="M4.6 4.6h4.1l1.9 1.7h8.8a2.4 2.4 0 0 1 2.4 2.4H2.2V7a2.4 2.4 0 0 1 2.4-2.4Z M2.2 9.7h19.6v7.6a2.4 2.4 0 0 1-2.4 2.4H4.6a2.4 2.4 0 0 1-2.4-2.4Z" fill={color} />
     </Svg>
   )
 }
@@ -210,7 +210,7 @@ export function RollProjects({ roll }: { roll: Roll }) {
             ))}
           </Row>
         ) : null}
-        <Row onPress={() => setPicking(true)}><Icon name="plus" size={20} color={c.safelight} /><RowText color={c.safelight}>{mine.length ? '프로젝트 바꾸기' : '프로젝트에 담기'}</RowText></Row>
+        <Row onPress={() => setPicking(true)}><Icon name="folderPlus" size={24} color={c.safelight} /><RowText color={c.safelight}>{mine.length ? '프로젝트 바꾸기' : '프로젝트에 담기'}</RowText></Row>
       </Group>
       {picking ? <RollProjectsPicker roll={roll} onClose={() => setPicking(false)} /> : null}
     </Section>

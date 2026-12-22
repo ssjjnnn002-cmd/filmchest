@@ -99,6 +99,10 @@ function lightDoc<T extends Doc>(row: T): T {
   return row
 }
 
+/** 읽기는 사실 바로 끝난다. 웹과 같은 모양(Promise)으로 주되 값을 함께 실어, 화면이 첫 그림부터 쓸 수 있게 한다 */
+type Ready<R> = Promise<R> & { now?: { value: R } }
+const ready = <R,>(value: R): Ready<R> => Object.assign(Promise.resolve(value), { now: { value } })
+
 export class Collection<T extends Doc> {
   constructor(private table: Table<T, any>, private pick: (row: T) => boolean, private order?: string, private desc = false, private eq?: { field: string; value: any }) {}
   private rows() {
@@ -110,15 +114,18 @@ export class Collection<T extends Doc> {
   }
   reverse() { return new Collection(this.table, this.pick, this.order, !this.desc, this.eq) }
   filter(fn: (row: T) => boolean) { return new Collection(this.table, (r) => this.pick(r) && fn(r), this.order, this.desc, this.eq) }
-  async toArray() { return this.rows().map(clone) }
-  async sortBy(field: string) {
+  toArraySync() { return this.rows().map(clone) }
+  toArray() { return ready(this.toArraySync()) }
+  sortBySync(field: string) {
     const list = this.rows().sort((a, b) => cmp(get(a, field), get(b, field)))
     return (this.desc ? list.reverse() : list).map(clone)
   }
+  sortBy(field: string) { return ready(this.sortBySync(field)) }
   /** 고른 하나만 (나머지는 복사하지 않는다) */
-  async choose(fn: (rows: readonly T[]) => T | undefined) { return clone(fn(this.rows())) }
-  async first() { return clone(this.rows()[0]) }
-  async count() { return this.rows().length }
+  choose(fn: (rows: readonly T[]) => T | undefined) { return ready(clone(fn(this.rows()))) }
+  first() { return ready(clone(this.rows()[0]) as T | undefined) }
+  countSync() { return this.rows().length }
+  count() { return ready(this.rows().length) }
   async delete() {
     const keys = this.rows().map((r) => this.table.keyOf(r))
     for (const k of keys) this.table.remove(k)
@@ -190,7 +197,7 @@ export class Table<T extends Doc, K extends string = string> {
     sql.runSync('DELETE FROM docs WHERE coll = ? AND id = ?', this.name, id)
   }
 
-  async get(id: K | undefined | null) { return id == null ? undefined : clone(this.one(id)) }
+  get(id: K | undefined | null) { return ready(this.getSync(id)) }
   getSync(id: K | undefined | null) { return id == null ? undefined : clone(this.one(id)) }
   async put(row: T) { this.write(row); changed(this.name); return this.keyOf(row) as K }
   async add(row: T) { return this.put(row) }
@@ -213,7 +220,7 @@ export class Table<T extends Doc, K extends string = string> {
     sql.runSync('DELETE FROM docs WHERE coll = ?', this.name)
     changed(this.name)
   }
-  async toArray() { return this.all().map(clone) }
+  toArray() { return ready(this.toArraySync()) }
   /**
    * 휴지통만. json_extract는 큰 사진 문자열이 든 줄을 통째로 풀다가 메모리가 터질 수 있어서
    * 글자 검색으로 후보만 고르고, 캐시(all)도 건드리지 않는다.
@@ -237,7 +244,8 @@ export class Table<T extends Doc, K extends string = string> {
       return []
     }
   }
-  async count() { return this.all().length }
+  countSync() { return this.all().length }
+  count() { return ready(this.all().length) }
   toArraySync() { return this.all().map(clone) }
   where(field: string) {
     return {
@@ -259,13 +267,23 @@ export async function transaction(..._args: any[]) {
 export function useLiveQuery<R>(fn: () => Promise<R> | R, deps?: any[]): R | undefined
 export function useLiveQuery<R, D>(fn: () => Promise<R> | R, deps: any[], initial: D): R | D
 export function useLiveQuery<R>(fn: () => Promise<R> | R, deps: any[] = [], initial?: any) {
-  const [value, setValue] = useState<R | undefined>(initial)
+  // 첫 그림: 바로 알 수 있는 값이면 빈 화면 없이 그 값으로 그린다
+  const first = useRef<{ tables: Set<string>; revision: number } | undefined>(undefined)
+  const [value, setValue] = useState<R | undefined>(() => {
+    const tables = new Set<string>()
+    const got = readNow(fn, tables)
+    if (!got) return initial
+    first.current = { tables, revision }
+    return got.value
+  })
   const fnRef = useRef(fn)
   fnRef.current = fn
   useEffect(() => {
     let alive = true
     let turn = 0
-    const query = { tables: new Set<string>(), run: () => {} }
+    const known = first.current
+    first.current = undefined
+    const query = { tables: known?.tables ?? new Set<string>(), run: () => {} }
     query.run = () => {
       const mine = ++turn
       reading.add(query.tables)
@@ -273,11 +291,23 @@ export function useLiveQuery<R>(fn: () => Promise<R> | R, deps: any[] = [], init
       Promise.resolve().then(() => fnRef.current()).then((v) => { done(); if (alive && mine === turn) setValue(v) }, done)
     }
     queries.add(query)
-    query.run()
+    // 그리는 사이 바뀐 게 없으면 다시 읽지 않는다
+    if (!known || known.revision !== revision) query.run()
     return () => { alive = false; queries.delete(query); reading.delete(query.tables) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
   return value
+}
+
+/** 기다리지 않고 알 수 있는 값이면 돌려준다. 어떤 표를 봤는지도 적는다 */
+function readNow<R>(fn: () => Promise<R> | R, tables: Set<string>): { value: R } | undefined {
+  reading.add(tables)
+  try {
+    const r = fn()
+    if (!(r instanceof Promise)) return { value: r }
+    r.catch(() => {})
+    return (r as Ready<R>).now
+  } catch { return undefined } finally { reading.delete(tables) }
 }
 
 // --- 기기 설정 (웹의 localStorage getPref/setPref 자리)

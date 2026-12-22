@@ -13,7 +13,7 @@ import { buildTimeline, fillLocation, locationGap } from '../core/timeline'
 import { resolvedDays, setDays, setPlace, span } from '../core/rangeEdit'
 import { formatInfo, isSelfDev, rollShots, SELF_DEV, shotChoices, uid, type FilmFormat } from '../core/types'
 import { rollCameraFormat, sortedLocations } from '../core/display'
-import { TagPill, Btn, Chip, DateInput, Field, Footnote, Group, Row, RowText, Section, Segmented, Spinner, Sub, Toggle } from '../kit'
+import { TagPill, Btn, Chip, DateInput, Field, Footnote, Group, Line, Row, RowText, Section, Segmented, Spinner, StepRow, Sub, Toggle } from '../kit'
 import { Icon } from '../icons'
 import { FullModal, Confirm, Sheet, SheetBtn } from '../overlay'
 import { currentPlace, locationAvailable, parseCoordinates, placeSearchAvailable, searchPlaces, type Place, weatherAt } from '../platform'
@@ -22,17 +22,7 @@ import { features } from '../core/features'
 
 
 function Stepper({ value, onChange, min = 1, max, label }: { value: number; onChange: (n: number) => void; min?: number; max: number; label: string }) {
-  const c = useTheme()
-  return (
-    <View style={{ minHeight: 52, paddingVertical: 10, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-      <Text style={{ fontSize: 17, color: c.ink }}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Btn label="−" size="small" onPress={() => onChange(Math.max(min, value - 1))} />
-        <Text style={{ minWidth: 72, textAlign: 'center', fontSize: 17, fontWeight: '700', color: c.ink, fontVariant: ['tabular-nums'] }}>{value}번부터</Text>
-        <Btn label="+" size="small" onPress={() => onChange(Math.min(max, value + 1))} />
-      </View>
-    </View>
-  )
+  return <StepRow label={label} value={`${value}번부터`} lowDone={value <= min} highDone={value >= max} onStep={(d) => onChange(Math.min(max, Math.max(min, value + d)))} />
 }
 
 /** 장소 하나: 검색해서 고르면 이름과 좌표가 같이 들어간다. 고르지 않고 쓴 글자는 이름으로만 저장. */
@@ -230,16 +220,25 @@ export function MemoInput({ value, onChange }: { value: string; onChange: (v: st
 
 /** 장소 추가/수정: 필름 띠에서 컷 범위를 고르고 그 컷들의 장소를 정한다 (장소 미상도) */
 /** 사진에 위치가 안 들어가는 컷이 있으면 알리고, 그 자리에서 위치를 넣는다 (웹과 같음) */
-export function LocationGap({ roll, count, onSaved }: { roll: Roll; count: number; onSaved?: (patch: Pick<Roll, 'locations' | 'meterShots'>) => void }) {
+/** 위치가 빠진 컷을 알리는 말 */
+export const gapText = (gap: { name?: string; count: number }) => gap.name ? `${gap.count}장은 '${gap.name}'의 위치를 몰라서 사진에 장소가 안 들어가요.` : `${gap.count}장은 장소 기록이 없어서 사진에 장소가 안 들어가요.`
+
+export function LocationGap({ roll, count, onSaved, row }: { roll: Roll; count: number; /** 묶음 안의 한 줄로 (안내 글은 부모가 쓴다) */ row?: boolean; onSaved?: (patch: Pick<Roll, 'locations' | 'meterShots'>) => void }) {
   const gap = locationGap(buildTimeline(roll, count))
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [point, setPoint] = useState<GeoPoint>()
+  const c = useTheme()
   if (!gap) return null
+  const ask = () => { setName(gap.name ?? ''); setPoint(undefined); setOpen(true) }
   return (
     <>
-      <Footnote warn>{gap.name ? `${gap.count}장은 '${gap.name}'의 위치를 몰라서 사진에 장소가 안 들어가요.` : `${gap.count}장은 장소 기록이 없어서 사진에 장소가 안 들어가요.`}</Footnote>
-      <Btn label="위치 넣기" icon="pin" kind="soft" block onPress={() => { setName(gap.name ?? ''); setPoint(undefined); setOpen(true) }} />
+      {row ? <Row onPress={ask}><Icon name="pin" size={22} color={c.safelight} /><RowText color={c.safelight}>위치 넣기</RowText></Row> : (
+        <>
+          <Footnote warn>{gapText(gap)}</Footnote>
+          <Btn label="위치 넣기" icon="pin" kind="soft" block onPress={ask} />
+        </>
+      )}
       {open ? (
         <Sheet title="위치 넣기" onClose={() => setOpen(false)}
           right={<SheetBtn label="저장" accent disabled={!point} onPress={async () => {
@@ -347,9 +346,10 @@ export function ShotsField({ format, value, onChange }: { format: FilmFormat; va
     <>
       <Field label="장수" suffix="장" value={value ? String(value) : ''} placeholder={String(formatInfo[format].count)} keyboardType="number-pad"
         onChangeText={(t) => onChange(Number(t.replace(/\D/g, '').slice(0, 3)) || 0)} />
+      {picks.length ? <Line /> : null}
       {picks.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingHorizontal: 18, paddingBottom: 12 }}>
-          {picks.map((n) => <Chip key={n} label={`${n}장`} flat active={n === value} onPress={() => onChange(n)} />)}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" style={{ marginHorizontal: 16 }} contentContainerStyle={{ gap: 8, paddingVertical: 15 }}>
+          {picks.map((n) => <Chip key={n} label={`${n}장`} soft active={n === value} onPress={() => onChange(n)} />)}
         </ScrollView>
       ) : null}
     </>
@@ -401,7 +401,7 @@ export function LensChangeEdit({ roll, mount, brand, change, onClose }: {
 }) {
   const c = useTheme()
   const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
-  const lenses = useLiveQuery(async () => (await db.lenses.toArray()).filter((l) => l.mount.toLowerCase() === mount.toLowerCase()), [mount]) ?? []
+  const lenses = useLiveQuery(() => (db.lenses.toArraySync()).filter((l) => l.mount.toLowerCase() === mount.toLowerCase()), [mount]) ?? []
   const isFirst = change === 'first'
   const existing = typeof change === 'object' ? change : undefined
   const lastStart = Math.max(1, ...(roll.lensChanges ?? []).map((x) => x.startFrame))

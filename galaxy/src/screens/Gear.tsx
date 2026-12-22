@@ -17,7 +17,7 @@ import { FILTER_KIND, expiredSince, formatInfo, kindOf, priceText, priceValue, u
 import { groupSections, lotKey, sortLots, type FilmLotSort, type GearGroup } from '../core/gearGroup'
 import { FilmPicker } from '../FilmPickGrid'
 import { deleteCameraPhoto, readBytes, saveCameraPhoto, useCameraPhoto, usePhotoIsCutout } from '../files'
-import { TagPill, Btn, Canister, Chip, Chips, Empty, EmptyText, Field, Footnote, Group, LensPicture, Row, Section, Segmented, Select, Sub } from '../kit'
+import { TagPill, Btn, Canister, Chip, Chips, Empty, EmptyText, Field, Footnote, Group, LensPicture, Row, Section, Segmented, Select, Sub, StepRow, Toggle, DateInput } from '../kit'
 import { Confirm, Sheet, SheetBtn } from '../overlay'
 import { getPref, useLiveQuery } from '../store'
 import { forgetSuggestion, hiddenSet, rememberSuggestion } from '../suggest'
@@ -154,7 +154,7 @@ async function storePhoto(id: string, uri?: string, cleared?: boolean) {
 
 export function GearBoard({ kind, layout, tag, search = '', grouped = false, filmGroup = 'brand', filmSort = 'name', filmSortDesc = false }: { kind: GearKind; layout: string; tag?: string; search?: string; grouped?: boolean; filmGroup?: GearGroup; filmSort?: FilmLotSort; filmSortDesc?: boolean }) {
   // 자주 사용: 필름마다 쓴 롤 수
-  const used = useLiveQuery(async () => { const m: Record<string, number> = {}; for (const r of await db.rolls.toArray()) if (!r.deletedAt) m[r.filmId] = (m[r.filmId] ?? 0) + 1; return m }, []) ?? {}
+  const used = useLiveQuery(() => { const m: Record<string, number> = {}; for (const r of db.rolls.toArraySync()) if (!r.deletedAt) m[r.filmId] = (m[r.filmId] ?? 0) + 1; return m }, []) ?? {}
   const c = useTheme()
   const allLenses = useLiveQuery(() => db.lenses.orderBy('createdAt').toArray(), [])
   const allFilters = useLiveQuery(() => db.filters.orderBy('createdAt').toArray(), [])
@@ -172,12 +172,12 @@ export function GearBoard({ kind, layout, tag, search = '', grouped = false, fil
   const empty = kind === 'lens' ? ['렌즈가 없어요', '가진 렌즈를 등록해 보세요.']
     : kind === 'filter' ? ['액세서리가 없어요', '필터, 그립, 스트랩처럼 가진 장비를 등록해 보세요.']
     : ['필름 재고가 없어요', '가진 롤을 등록해 보세요.']
-  const card = { backgroundColor: c.cell, borderRadius: 18, padding: 14, gap: 6, width: '48%' as const, overflow: 'hidden' as const }
+  const card = { backgroundColor: c.card, borderRadius: 18, padding: 14, gap: 6, width: '48%' as const, overflow: 'hidden' as const }
   const row = { padding: 14, flexDirection: 'row' as const, gap: 12, alignItems: 'center' as const }
   // 줄 수를 정해 두어 블록 높이가 모두 같다
-  const title = (t: string) => <Text style={{ fontWeight: '700', color: c.ink, fontSize: 16, lineHeight: 21, height: grid ? 42 : 21 }} numberOfLines={grid ? 2 : 1}>{t}</Text>
-  const sub = (t?: string, lines = 1) => <Text style={{ color: c.muted, fontSize: 13, lineHeight: 18, height: 18 * lines }} numberOfLines={lines}>{t || ' '}</Text>
-  const box = (children: React.ReactNode) => <View style={grid ? { flexDirection: 'row', flexWrap: 'wrap', gap: 12 } : { backgroundColor: c.cell, borderRadius: 22 }}>{children}</View>
+  const title = (t: string) => <Text style={{ fontWeight: '700', color: c.ink, fontSize: 17, lineHeight: 21, height: grid ? 42 : 21 }} numberOfLines={grid ? 2 : 1}>{t}</Text>
+  const sub = (t?: string, lines = 1, size = 12) => <Text style={{ color: c.muted, fontSize: size, lineHeight: size + 4, height: (size + 4) * lines }} numberOfLines={lines}>{t || ' '}</Text>
+  const box = (children: React.ReactNode) => <View style={grid ? { flexDirection: 'row', flexWrap: 'wrap', gap: 14 } : { backgroundColor: c.cell, borderRadius: 22 }}>{children}</View>
   const lensCell = (lens: Lens) => (
     <Pressable key={lens.id} onPress={() => setEdit(lens.id)} style={grid ? card : row}>
       <GearImage id={lens.id} hasPhoto={lens.hasPhoto} tall={grid}
@@ -187,7 +187,7 @@ export function GearBoard({ kind, layout, tag, search = '', grouped = false, fil
         {grid || lens.brand ? <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '500', color: c.muted, lineHeight: 15 }}>{lens.brand || ' '}</Text> : null}
         {title(lens.model || '렌즈')}
         {grid ? null : sub(lensSpec(lens) || lens.mount || ' ')}
-        {grid && sub(lensSpec(lens), 2)}
+        {grid && sub(lensSpec(lens), 2, 11)}
         <TagLine tags={lens.tags} />
       </View>
     </Pressable>
@@ -279,7 +279,7 @@ function GearImage({ id, hasPhoto, tall, fallback }: { id: string; hasPhoto?: bo
       : <View style={{ width: 68, height: 52, alignItems: 'center', justifyContent: 'center' }}>{fallback?.(50) ?? <Text style={{ fontSize: 28, opacity: 0.3 }}>◎</Text>}</View>
   }
   if (uri && cutout === false) {
-    return <Image source={{ uri }} style={{ height: 124, marginHorizontal: -14, marginTop: -14 }} resizeMode="cover" />
+    return <View key="fill" style={{ height: 124, marginHorizontal: -14, marginTop: -14, overflow: 'hidden' }}><Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /></View>
   }
   return uri
     ? <Image source={{ uri }} style={{ width: '100%', height: 110 }} resizeMode="contain" />
@@ -554,23 +554,18 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
       ) : null}
       <Section title="보관">
         <Group>
-          {!fixedFilm ? <Chips>{formats.map((item) => <Chip key={item} label={formatInfo[item].name} active={format === item} onPress={() => { if (item !== format) { setFormat(item); setShots(undefined) } }} />)}</Chips> : null}
+          {!fixedFilm ? <Field label="포맷"><Select value={format} title="포맷" options={formats.map((k) => [k, formatInfo[k].name] as [FilmFormat, string])} onChange={(item) => { if (item !== format) { setFormat(item); setShots(undefined) } }} /></Field> : null}
           {/* 수량: 바로 적거나 −/+ 로 (웹·아이폰과 같음) */}
-          <View style={{ minHeight: 52, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ flex: 1, fontSize: 17, color: c.ink }}>수량</Text>
-            <Btn label="−" size="small" onPress={() => setCount(String(Math.max(0, (Number(count) || 0) - 1)))} />
+          <StepRow label="수량" lowDone={(Number(count) || 0) <= 0} highDone={(Number(count) || 0) >= 99} onStep={(d) => setCount(String(Math.min(99, Math.max(0, (Number(count) || 0) + d))))}>
             <TextInput value={count} onChangeText={(t) => setCount(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad"
-              style={{ width: 56, textAlign: 'center', fontSize: 17, color: c.ink, paddingVertical: 6, borderRadius: 10, backgroundColor: c.fill }} />
-            <Btn label="+" size="small" onPress={() => setCount(String(Math.min(99, (Number(count) || 0) + 1)))} />
-          </View>
+              style={{ width: 56, textAlign: 'right', fontSize: 17, color: c.ink, paddingVertical: 4 }} />
+          </StepRow>
           <ShotsField format={format} value={shots ?? formatInfo[format].count} onChange={setShots} />
-          <Field label="부족 알림" value={lowAt} onChangeText={setLowAt} keyboardType="number-pad" />
-          <Chips>{(Object.keys(storageName) as FilmStorage[]).map((item) => <Chip key={item} label={storageName[item]} active={storage === item} onPress={() => setStorage(item)} />)}</Chips>
+          <StepRow label={`부족 알림 ${Number(lowAt) || 0}롤 이하`} lowDone={(Number(lowAt) || 0) <= 0} highDone={(Number(lowAt) || 0) >= 20} onStep={(d) => setLowAt(String(Math.min(20, Math.max(0, (Number(lowAt) || 0) + d))))} />
+          <Field label="보관"><Select value={storage} title="보관" onChange={setStorage} options={(Object.keys(storageName) as FilmStorage[]).map((k) => [k, storageName[k]] as [FilmStorage, string])} /></Field>
           {storage === 'custom' ? <Field label="보관 장소" value={storagePlace} onChangeText={setStoragePlace} placeholder="예: 카메라 가방" /> : null}
-          <Row onPress={() => setExpires(expires === undefined ? Date.now() : undefined)}>
-            <Text style={{ flex: 1 }}>유통기한</Text>
-            <Text>{expires === undefined ? '없음' : new Date(expires).toISOString().slice(0, 10)}</Text>
-          </Row>
+          <Toggle label="유통기한" value={expires !== undefined} onChange={(on) => setExpires(on ? Date.now() : undefined)} />
+          {expires !== undefined ? <Field label="기한"><DateInput value={expires} onChange={setExpires} /></Field> : null}
         </Group>
       </Section>
       <PurchaseFields date={date} setDate={setDate} price={price} setPrice={setPrice} seller={seller} setSeller={setSeller} used={used} />

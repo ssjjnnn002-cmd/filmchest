@@ -240,13 +240,13 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
             <Row chev onPress={() => setPrivacy(true)}>개인정보 처리방침</Row>
             <Row chev onPress={() => setNews(true)}>새로워진 점</Row>
             <VersionAndDevRows version={APP_VERSION} onSwitched={onClose} />
-            <Row chev value={update} onPress={() => { void withWork(async () => {
+            <Row chev value={update} onPress={() => { if (update === '확인 중') return; setUpdate('확인 중'); void (async () => {
               try {
                 const u = await checkUpdate()
                 if (u.newer) { setUpdate('새 버전 있음'); void downloadUpdate(); setNote('새 버전을 내려받아요. 다 받으면 알림을 눌러 설치하세요. 기록은 그대로 남아요.') }
                 else { setUpdate('최신 버전'); setNote('지금 최신 버전이에요.') }
-              } catch { setNote('업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.') }
-            }) }}><RowText>업데이트 확인</RowText></Row>
+              } catch { setUpdate('확인 못 함'); setNote('업데이트를 확인하지 못했어요. 인터넷 연결을 확인해 주세요.') }
+            })() }}><RowText>업데이트 확인</RowText></Row>
           </Group>
         </Section>
 

@@ -53,7 +53,9 @@ const icons: Record<string, IconDef> = {
   /** 그룹화 칩 (겹친 판) */
   layers: { d: 'M12 3.6 20.5 8 12 12.4 3.5 8z M3.5 12 12 16.4 20.5 12 M3.5 16 12 20.4 20.5 16' },
   /** 프로젝트에 담기 */
-  folderPlus: { d: 'M15 6.8h-4l-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12.5a2 2 0 0 0 2-2V13 M18.6 4v6.4 M15.4 7.2h6.4' },
+  folderPlus: { d: 'M13.2 6.6h-2.4L9 4.8H4.4a2.2 2.2 0 0 0-2.2 2.2v10.4a2.2 2.2 0 0 0 2.2 2.2h14a2.2 2.2 0 0 0 2.2-2.2v-4.2 M2.4 10h10.4 M18.6 10.6a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6z M18.6 5.1v3.4 M16.9 6.8h3.4', width: 1.6 },
+  /** 고른 폴더 이름 옆 */
+  folder: { d: 'M4.4 4.8H9l1.8 1.8h8.8a2.2 2.2 0 0 1 2.2 2.2v8.6a2.2 2.2 0 0 1-2.2 2.2H4.4a2.2 2.2 0 0 1-2.2-2.2V7a2.2 2.2 0 0 1 2.2-2.2z M2.4 10h19.2', width: 1.6 },
   plus: { d: 'M12 4.8v14.4 M4.8 12h14.4', width: 2.1 },
   gear: { d: gearPath(), width: 1.6 },
   loupe: { d: 'M8.2 2.5h7.6a1.2 1.2 0 0 1 1.2 1.2V7H7V3.7a1.2 1.2 0 0 1 1.2-1.2z M7.4 7L5 18.5 M16.6 7L19 18.5 M5 18.5a7 2.3 0 1 0 14 0a7 2.3 0 1 0 -14 0' },
@@ -66,6 +68,10 @@ const icons: Record<string, IconDef> = {
   /** 정렬 (위·아래 화살표) */
   sort: { d: 'M7 4v16M7 4 3.5 7.5M7 4l3.5 3.5M17 20V4M17 20l-3.5-3.5M17 20l3.5-3.5', width: 2 },
   /** 칩 펼침 (갤럭시 칩에서 씀, 웹 ChipSelect의 CSS 화살표와 같은 모양) */
+  chevUpDown: { d: 'M8 9.5l4-4 4 4M8 14.5l4 4 4-4', width: 2 },
+  moreDown: { d: 'M3 8l9 8.5L21 8', width: 1.7 },
+  moreUp: { d: 'M3 16.500l9-8.500 9 8.500', width: 1.7 },
+  chevUp: { d: 'M6 15l6-6 6 6', width: 2.6 },
   chevDown: { d: 'M6 9l6 6 6-6', width: 2.6 },
   star: { d: 'M12 3.4l2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.7l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z' },
   info: { d: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5.5 M12 7.6h.01', width: 2 },
@@ -79,9 +85,11 @@ const icons: Record<string, IconDef> = {
   check: { d: 'M5 12.6l4.4 4.4L19.2 7.2', width: 2.2 },
   close: { d: 'M6.5 6.5l11 11 M17.5 6.5l-11 11', width: 2.1 },
   download: { d: 'M12 3.8v11.4 M7.6 10.8 12 15.2l4.4-4.4 M5 19.8h14' },
-  zip: { d: 'M7 2.8h6.6L19 8.2V19a2.2 2.2 0 0 1-2.2 2.2H7A2.2 2.2 0 0 1 4.8 19V5A2.2 2.2 0 0 1 7 2.8z M13.4 2.8v5.6H19 M10.2 2.8v1.8 M10.2 6.4v1.8 M10.2 10v1.8 M9 14.4h2.4v3.6H9z' },
+  zip: { d: 'M10.4 3.8H7.6A2.6 2.6 0 0 0 5 6.4v12.2a2.6 2.6 0 0 0 2.6 2.6h8.8a2.6 2.6 0 0 0 2.6-2.6V6.4a2.6 2.6 0 0 0-2.6-2.6h-2.8 M12 5.6a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z M12 5.6v2.2 M11 10h1 M12 11.7h1 M11 13.4h1 M12 15.1h1', width: 1.6 },
+  /** 스캐너 이름 옆 */
+  scanner: { d: 'M3 4.2h18 M3 4.2l3.2 8 M21 4.2l-3.2 8 M7 9.6l10-3 M5 12.4h14a1.8 1.8 0 0 1 1.8 1.8v3a1.8 1.8 0 0 1-1.8 1.8H5a1.8 1.8 0 0 1-1.8-1.8v-3A1.8 1.8 0 0 1 5 12.4z M6.6 15.7h.01 M10 15.7h7', width: 1.6 },
   sheet: { d: [4, 9.6, 15.2].flatMap((y) => [4, 9.6, 15.2].map((x) => roundSq(x, y, 4.8, 1.2))).join(' ') },
-  photos: { d: 'M7 5.5h11a2 2 0 0 1 2 2v9 M4 8.5h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M2.5 17.5l4-4 4 4 2.5-2.5 4 4' },
+  photos: { d: 'M6 2.6h12 M4.2 5.4h15.6 M4.4 8.2h15.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4.4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z M3 19.6l5-4.8 3.6 3.4 4.4-4.4 5 5 M7.6 12.6h.01', width: 1.6 },
   building: { d: 'M6 20.5v-16a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v16z M9.5 7.5h1.2 M13.3 7.5h1.2 M9.5 11h1.2 M13.3 11h1.2 M9.5 14.5h1.2 M13.3 14.5h1.2 M10.5 20.5v-2.5h3v2.5' },
   calendar: { d: 'M5.5 5.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z M3.5 9.8h17 M8 3.4v3.2 M16 3.4v3.2' },
   battery: { d: 'M4.5 7.5h13a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z M21.5 10.5v3' },
@@ -108,6 +116,24 @@ export function Icon({ name, size = 20 }: { name: string; size?: number }) {
   )
 }
 
+/** 아이폰 Stepper 줄: 이름 · 값 · [− | +] */
+export function StepRow({ label, value, onStep, lowDone, highDone, disabled, children }: {
+  label: string; value?: string; onStep: (d: 1 | -1) => void; lowDone?: boolean; highDone?: boolean; disabled?: boolean; children?: ReactNode
+}) {
+  return (
+    <div className="toggle">
+      <span className="grow">{label}</span>
+      {value !== undefined && <span className="step-value">{value}</span>}
+      {children}
+      <span className="stepper">
+        <button type="button" aria-label={`${label} 줄이기`} disabled={disabled || lowDone} onClick={() => onStep(-1)}>−</button>
+        <i />
+        <button type="button" aria-label={`${label} 늘리기`} disabled={disabled || highDone} onClick={() => onStep(1)}>+</button>
+      </span>
+    </div>
+  )
+}
+
 // --- 화면 머리 (iOS: 위에 동그란 유리 버튼, 아래 큰 제목. 스크롤하면 가운데 작은 제목)
 
 export function PageHeader({ title, onBack, left, actions, large = true }: {
@@ -115,15 +141,29 @@ export function PageHeader({ title, onBack, left, actions, large = true }: {
 }) {
   const [scrolled, setScrolled] = useState(!large)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const navRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!large || !titleRef.current) return
-    const io = new IntersectionObserver(([e]) => setScrolled(!e.isIntersecting), { rootMargin: '-64px 0px 0px 0px' })
-    io.observe(titleRef.current)
+    const el = titleRef.current
+    // 큰 제목은 버튼 밑으로 들어가며 사라지고, 그만큼 머리 바탕과 작은 제목이 나타난다 (아이폰과 같음)
+    const io = new IntersectionObserver((list) => {
+      const seen = list[list.length - 1].intersectionRatio
+      el.style.opacity = String(Math.min(1, Math.max(0, (seen - 0.35) / 0.5)))
+      setScrolled(seen < 0.5)
+    }, { rootMargin: `-${navRef.current?.offsetHeight ?? 58}px 0px 0px 0px`, threshold: [0, 0.2, 0.35, 0.5, 0.6, 0.7, 0.8, 0.9, 1] })
+    io.observe(el)
     return () => io.disconnect()
   }, [large])
+  // 작은 제목은 양쪽 버튼 가운데 넓은 쪽만큼 비워 늘 한가운데에 둔다
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    const side = Math.max((nav.firstElementChild as HTMLElement).offsetWidth, (nav.lastElementChild as HTMLElement).offsetWidth)
+    nav.style.setProperty('--nav-side', `${side}px`)
+  })
   return (
     <>
-      <div className={`navbar ${scrolled ? 'scrolled' : ''}`}>
+      <div ref={navRef} className={`navbar ${scrolled ? 'scrolled' : ''}`}>
         <div className="nav-left">
           {onBack && <button className="glass-btn round back" onClick={onBack} aria-label="뒤로"><Icon name="back" size={22} /></button>}
           {left}
@@ -626,12 +666,16 @@ export function CameraCover({ camera, height = 110, fill }: { camera: Camera; he
     return <div style={{ height, display: 'grid', placeItems: 'center' }}><div className="spinner" /></div>
   }
   const src = photo ?? model
+  // 칸을 꽉 채운 사진은 옮겨도 가장자리에 빈틈이 생기지 않게 확대한 만큼만 옮긴다 (세 앱 같음)
+  const scale = camera.photoScale ?? 1
+  const room = fill ? Math.max(0, scale - 1) / 2 : Infinity
+  const shift = (v = 0) => Math.max(-room, Math.min(room, v)) * 100
   return src
     ? <div style={{ overflow: photo ? 'hidden' : undefined }}>
         <img src={src} alt={`${camera.brand} ${camera.model}`} draggable={false}
           onError={photo ? undefined : useDrawnModel}
           style={{ width: '100%', height, objectFit: photo && fill ? 'cover' : 'contain', display: 'block',
-            transform: photo ? `translate(${(camera.photoOffsetX ?? 0) * 100}%, ${(camera.photoOffsetY ?? 0) * 100}%) scale(${camera.photoScale ?? 1})` : undefined }} />
+            transform: photo ? `translate(${shift(camera.photoOffsetX)}%, ${shift(camera.photoOffsetY)}%) scale(${scale})` : undefined }} />
       </div>
     : <div style={{ height, display: 'grid', placeItems: 'center' }}><div className="spinner" /></div>
 }
@@ -663,7 +707,7 @@ export function PickMenu({ label, trigger, sections, className, align = 'left' }
   const toggle = () => {
     if (at) { setAt(undefined); return }
     const r = btn.current!.getBoundingClientRect()
-    setAt({ x: r.left, y: r.bottom + 6, right: window.innerWidth - r.right })
+    setAt({ x: r.left, y: r.top, right: window.innerWidth - r.right })
   }
   return (
     <>

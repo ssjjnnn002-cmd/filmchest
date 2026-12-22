@@ -1,7 +1,8 @@
 // 기기 파일 (웹의 Blob·OPFS 자리). 카메라 사진, 스캔 원본, 썸네일을 앱 문서 폴더에 둔다.
 import { Directory, File, Paths } from 'expo-file-system'
+import { readAsStringAsync } from 'expo-file-system/legacy'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { isSampleMode } from './store'
+import { getPref, isSampleMode, setPref } from './store'
 
 /** 샘플 기록(개발자 모드)의 사진은 'sample/' 아래 따로 둔다 */
 export function folder(name: string) {
@@ -9,6 +10,9 @@ export function folder(name: string) {
   if (!dir.exists) dir.create({ intermediates: true })
   return dir
 }
+
+/** 앱 폴더 안 파일 자리 (폴더는 만들어 둔다) */
+export const filePath = (dir: string, name: string) => new File(folder(dir), name).uri
 
 /** 바이트를 파일로 쓰고 경로(uri)를 돌려준다 */
 export function writeBytes(dir: string, name: string, bytes: Uint8Array) {
@@ -19,14 +23,15 @@ export function writeBytes(dir: string, name: string, bytes: Uint8Array) {
   return file.uri
 }
 
-export function clearFolder(name: string) {
-  try { const dir = new Directory(Paths.document, name); if (dir.exists) dir.delete() } catch { /* 다음에 다시 */ }
+/** 임시 폴더 비우기 (샘플 기록 쪽까지). 기록이 든 폴더에는 쓰지 말 것 */
+export function clearFolder(name: 'scan-tmp' | 'picked' | 'zip-preview' | 'incoming' | 'gallery-out') {
+  for (const base of [[], ['sample']]) {
+    try { const dir = new Directory(Paths.document, ...base, name); if (dir.exists) dir.delete() } catch { /* 다음에 다시 */ }
+  }
 }
 
 // 가져오다 남은 임시 사진은 앱을 켤 때 비운다
-clearFolder('scan-tmp')
-clearFolder('picked')
-clearFolder('zip-preview')
+for (const name of ['scan-tmp', 'picked', 'zip-preview', 'incoming', 'gallery-out'] as const) clearFolder(name)
 
 const CHUNK = 8 * 1024 * 1024
 
@@ -128,6 +133,9 @@ export function bytesToB64(bytes: Uint8Array) {
   return btoa(s)
 }
 
+/** 파일을 바로 base64로. 바이트를 하나씩 글자로 바꾸면 사진 수십 장에 몇 초가 걸린다 */
+export const readB64 = (uri: string) => readAsStringAsync(uri, { encoding: 'base64' })
+
 export function b64ToBytes(b64: string) {
   const bin = atob(b64)
   const out = new Uint8Array(bin.length)
@@ -135,10 +143,15 @@ export function b64ToBytes(b64: string) {
   return out
 }
 
+/** 사진이 바뀌었는지 보는 표시 (?v= 뒤) */
+const stamp = (uri: string) => uri.split('?v=')[1] ?? ''
+
 // 배경을 지운 PNG인지 (그냥 사진이면 바둑판 카드 위쪽·양옆을 꽉 채운다)
 const cutoutCache = new Map<string, boolean>()
 export function usePhotoIsCutout(id: string, enabled: boolean) {
-  const key = `${id}:${enabled ? revision : 0}`
+  const uri = enabled ? cameraPhotoUri(id) : undefined
+  const key = uri ?? id
+  if (uri && !cutoutCache.has(key)) { const saved = getPref(`cutout:${id}`, '').split('|'); if (saved[0] === stamp(uri)) cutoutCache.set(key, saved[1] === '1') }
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!enabled || cutoutCache.has(key)) return
@@ -151,6 +164,7 @@ export function usePhotoIsCutout(id: string, enabled: boolean) {
         cut = await webTool<boolean>('isCutout', { data: bytesToB64(b), type: 'image/png' }).catch(() => true)
       }
       cutoutCache.set(key, cut)
+      setPref(`cutout:${id}`, `${stamp(key)}|${cut ? 1 : 0}`)
       setTick((n) => n + 1)
     }).catch(() => {})
   }, [key, id, enabled])

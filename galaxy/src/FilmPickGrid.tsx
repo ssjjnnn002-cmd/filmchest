@@ -1,5 +1,6 @@
 // 필름 고르기 (웹 ui/FilmPicker.tsx와 같음): 필름 장착하기·필름 재고 추가가 같은 목록을 쓴다.
 // 접혀 있을 땐 추천 6개를 가로로, '더보기'를 누르면 검색 + 정렬·묶기 칩(가로 스크롤) + 묶음별 바둑판
+import { Icon } from './icons'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { Text } from './text'
@@ -90,11 +91,13 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
     return (
       <Pressable key={`${f.id}|${x.format ?? ''}`} onPress={() => onPick(f.id, x.format ?? (filmFits(f.formats, format) ? undefined : f.formats[0]))} style={({ pressed }) => ({
         width: cellW, borderWidth: 2, borderColor: on ? c.safelight : 'transparent', backgroundColor: on ? c.soft : 'transparent',
-        borderRadius: 10, padding: 3, alignItems: 'center', gap: 4, transform: [{ scale: pressed ? 0.975 : 1 }],
+        borderRadius: 10, padding: 1, alignItems: 'center', gap: 4, transform: [{ scale: pressed ? 0.975 : 1 }],
       })}>
         <Canister film={f} format={fmtOf(x)} cover />
-        <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 15, minHeight: 30, textAlign: 'center', color: c.ink }}>{filmDisplayName(f)}</Text>
-        <Text style={{ fontSize: 11, lineHeight: 14, minHeight: 14, color: c.muted, fontVariant: ['tabular-nums'] }}>{note(f)}</Text>
+        <View style={{ height: 40, alignItems: 'center' }}>
+          <Text numberOfLines={2} style={{ fontSize: 11, lineHeight: 13.5, textAlign: 'center', color: c.ink }}>{filmDisplayName(f)}</Text>
+          {note(f) ? <Text style={{ fontSize: 11, lineHeight: 13, color: c.muted, fontVariant: ['tabular-nums'] }}>{note(f)}</Text> : null}
+        </View>
       </Pressable>
     )
   }
@@ -103,7 +106,7 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
       <View style={{ width: '100%', aspectRatio: 1.6, borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: `${c.safelight}8C`, alignItems: 'center', justifyContent: 'center' }}>
         <Text style={{ fontSize: 34, fontWeight: '300', color: c.safelight }}>+</Text>
       </View>
-      <Text style={{ fontSize: 12, fontWeight: '600', color: c.safelight }}>직접 추가</Text>
+      <Text style={{ fontSize: 11, fontWeight: '600', color: c.safelight }}>직접 추가</Text>
     </Pressable>
   )
 
@@ -134,7 +137,7 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
           </View>
         )) : (
           // 추천 6개는 가로로 넘겨 본다 (아래 칸이 바로 보이게)
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, padding: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 16 }} contentContainerStyle={{ gap: 6, paddingVertical: 15 }}>
             {visible.map((film) => cell({ film }))}
             {custom}
           </ScrollView>
@@ -145,6 +148,7 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
           </Row>
         ) : null}
         <Row onPress={() => { setShowAll(!showAll); setSearch('') }} style={{ justifyContent: 'center' }}>
+          <Icon name={showAll ? 'moreUp' : 'moreDown'} size={22} color={c.safelight} />
           <Text style={{ fontSize: 17, color: c.safelight }}>{showAll ? '접기' : `더보기 (${stocks.length}종)`}</Text>
         </Row>
       </Group>

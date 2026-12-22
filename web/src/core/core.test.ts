@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { buildTimeline, fillLocation, locationGap, startFrames } from './timeline'
 import { decodeFileName, naturalCompare, readZip } from './zip'
-import { readMeta, readScanner, writeMeta, scannerName } from './exif'
+import { headEnd, readMeta, readPhotoInfo, readScanner, withRotation, writeMeta, scannerName } from './exif'
 import { exposureText, formatComp, meterFrameTitle, meterProgress, meterShotAt, meterShotMeta, meterShotsByOrder, meterShotsInScan } from './meter'
 import type { MeterShot } from './types'
 import { filmById } from './films'
@@ -245,5 +245,69 @@ describe('촬영 정보 쓰기', () => {
     const out = writeMeta(src, { frame: 5, frameCount: 24, cameraModel: 'AE-1' })
     expect(readMeta(out).model).toBe('AE-1')
     expect(Array.from(out.subarray(out.length - image.length))).toEqual(Array.from(image))
+  })
+})
+
+/** 표준을 엄격하게 지키는지 보며 읽는다: 태그 번호순, 짝수 자리, 칸 끝의 다음 칸 주소 0 */
+function strictExif(jpg: Uint8Array) {
+  const v = new DataView(jpg.buffer, jpg.byteOffset, jpg.byteLength)
+  let at = 2
+  while (!(jpg[at + 1] === 0xe1 && String.fromCharCode(...jpg.subarray(at + 4, at + 8)) === 'Exif')) at += v.getUint16(at + 2) + 2
+  const t = at + 10
+  const sizes: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 }
+  const ifd = (off: number) => {
+    expect(off % 2).toBe(0)
+    const n = v.getUint16(t + off), tags = new Map<number, number>()
+    let before = -1
+    for (let i = 0; i < n; i++) {
+      const e = t + off + 2 + i * 12, tag = v.getUint16(e), value = v.getUint32(e + 8)
+      expect(tag).toBeGreaterThan(before)
+      before = tag
+      if (v.getUint32(e + 4) * sizes[v.getUint16(e + 2)] > 4) expect(value % 2).toBe(0)
+      tags.set(tag, value)
+    }
+    expect(v.getUint32(t + off + 2 + n * 12)).toBe(0)
+    return tags
+  }
+  const root = ifd(v.getUint32(t + 4))
+  ifd(root.get(0x8769)!)
+  const gps = ifd(root.get(0x8825)!)
+  const dms = (tag: number) => [0, 1, 2].reduce((sum, i) => sum + v.getUint32(t + gps.get(tag)! + i * 8) / v.getUint32(t + gps.get(tag)! + i * 8 + 4) / 60 ** i, 0)
+  return { lat: dms(2), lon: dms(4), ref: [gps.get(1)! >>> 24, gps.get(3)! >>> 24].map((x) => String.fromCharCode(x)).join('') }
+}
+
+describe('standard exif', () => {
+  const src = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 1, 2, 3, 0xff, 0xd9])
+  const meta = { frame: 6, frameCount: 26, date: day('2026-11-11T14:07:00'), locationName: '삼성동', point: { latitude: 37.51447, longitude: 127.05563 },
+    cameraBrand: 'Yashica', cameraModel: 'Electro 35 GS', lens: 'Yashinon 45mm', iso: 400, lab: '현상소', rollId: '11111111-1111-1111-1111-111111111111' }
+  it('writes position tables that strict readers accept', () => {
+    const once = writeMeta(src, meta)
+    // 다시 불러오기(이미 정보가 든 사진)와 돌리기도 같아야 한다
+    for (const jpg of [once, writeMeta(once, { ...meta, replace: true }), withRotation(once, 1)]) {
+      const got = strictExif(jpg)
+      expect(got.lat).toBeCloseTo(37.51447, 5)
+      expect(got.lon).toBeCloseTo(127.05563, 5)
+      expect(got.ref).toBe('NE')
+      expect(readMeta(jpg).model).toBe('Electro 35 GS')
+      expect(readPhotoInfo(jpg).place).toBe('삼성동')
+    }
+  })
+  it('never writes 60 seconds', () => {
+    const got = strictExif(writeMeta(src, { ...meta, point: { latitude: -33.9999999999, longitude: -70.5 } }))
+    expect(got.lat).toBeCloseTo(34, 6)
+    expect(got.ref).toBe('SW')
+  })
+})
+
+describe('촬영 정보 나눠 쓰기 (갤럭시)', () => {
+  it('앞부분만 고쳐 이어 붙여도 통째로 쓴 것과 같다', () => {
+    const seg = (m: number, n: number) => [0xff, m, (n + 2) >> 8, (n + 2) & 255, ...Array(n).fill(7)]
+    const data = new Uint8Array([0xff, 0xd8, ...seg(0xe2, 3000), ...seg(0xdb, 65), 0xff, 0xda, 0, 4, 1, 2, ...Array(300000).fill(9), 0xff, 0xd9])
+    const meta = { frame: 1, frameCount: 2, date: 1.8e12, locationName: '성수동', point: { latitude: 37.5444, longitude: 127.0374 }, rollId: 'r' }
+    const head = data.subarray(0, 256 * 1024)
+    expect(headEnd(head)).toBeLessThan(head.length)
+    const a = writeMeta(head, meta), b = data.subarray(head.length)
+    const joined = new Uint8Array(a.length + b.length); joined.set(a); joined.set(b, a.length)
+    expect(joined).toEqual(writeMeta(data, meta))
   })
 })

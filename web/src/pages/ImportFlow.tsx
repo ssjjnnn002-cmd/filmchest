@@ -11,13 +11,13 @@ import { readFiles, reversedSet, type ScanResult } from '../core/zip'
 import { DarkroomSave } from '../ui/Darkroom'
 import { shrink } from '../ui/smallPhoto'
 import { readScanner } from '../core/exif'
-import { buildTimeline, type FrameInfo } from '../core/timeline'
+import { buildTimeline, locationGap, type FrameInfo } from '../core/timeline'
 import { exposureText, meterAlignLimit, meterAlignText, meterFrameTitle, meterShotsInScan, meterShotAt } from '../core/meter'
 import { importScans } from '../core/importer'
-import { Canister, cameraName, Progress, Sheet, bytesText, fmtDay, rollCameraFormat, rollFilm, rollFilmName, rollTitle, toInputDate } from '../ui/common'
+import { Canister, cameraName, Icon, Progress, Sheet, bytesText, fmtDay, rollCameraFormat, rollFilm, rollFilmName, rollTitle, toInputDate, StepRow } from '../ui/common'
 import { RollRow } from '../ui/RollRow'
 import { RollGalleryButton } from '../ui/GallerySave'
-import { LabField, LocationGap, rememberLab } from './Editors'
+import { gapText, LabField, LocationGap, rememberLab } from './Editors'
 import { features } from '../core/features'
 import { nameHints, type NameHints } from '../core/nameHints'
 
@@ -120,7 +120,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
   const saveCamera = useLiveQuery(() => (roll?.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll?.cameraId])
 
   return (
-    <Sheet title="스캔 불러오기" onClose={onClose} left={phase === 'saving' ? <span /> : undefined}>
+    <Sheet title="스캔 불러오기" onClose={onClose} left={phase === 'saving' ? <span /> : <button className="btn ghost" onClick={onClose}>취소</button>}>
       {phase === 'analyzing' && (
         <div className="empty" role="status">
           <div className="spinner" /><span>스캔 파일 확인 중</span>
@@ -132,8 +132,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
 
       {scan && phase === 'pick' && (
         <>
-          <Summary name={fileName} thumbs={thumbs} count={scan.primary.files.length} scanner={scanner} />
-          {candidates.length > 0 && <p className="footnote">어느 롤의 사진인지 골라 주세요.</p>}
+          <Summary name={fileName} thumbs={thumbs} count={scan.primary.files.length} scanner={scanner} foot={candidates.length > 0 ? '어느 롤의 사진인지 골라 주세요.' : undefined} />
           {groups.map(([title, list]) => (
             <div className="section" key={title}>
               <h2>{title}</h2>
@@ -142,14 +141,15 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
               </div>
             </div>
           ))}
-          <div className="group">
-            <button className="row" style={{ color: 'var(--safelight)' }} onClick={() => setQuick(true)}>+ 새 롤로 저장</button>
+          <div className="section">
+            <div className="group"><button className="row accent" onClick={() => setQuick(true)}><Icon name="plus" size={22} /> 새 롤로 저장</button></div>
+            {candidates.length === 0 && <p className="footnote">기록해 둔 롤이 없어요. 필름과 카메라만 고르면 돼요.</p>}
           </div>
         </>
       )}
 
       {roll && set && phase === 'confirm' && (
-        <Confirmation roll={roll} sets={sets} setIndex={setIndex} onSetIndex={setSetIndex} scanner={scanner}
+        <Confirmation roll={roll} sets={sets} setIndex={setIndex} onSetIndex={setSetIndex}
           onChangeRoll={rollId ? undefined : () => setPhase('pick')} onRoll={setRoll} onSave={save} />
       )}
 
@@ -179,18 +179,24 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
   )
 }
 
-function Summary({ name, thumbs, count, scanner }: { name?: string; thumbs: string[]; count: number; scanner?: string }) {
+function Summary({ name, thumbs, count, scanner, foot }: { name?: string; thumbs: string[]; count: number; scanner?: string; foot?: string }) {
   return (
     <div className="section">
-      {name && <div className="truncate" style={{ fontWeight: 600, paddingInline: 4, marginBottom: 6 }}>{name}</div>}
-      {thumbs.length > 0 && (
-        <div className="strip" style={{ padding: 6, gap: 4 }}>
-          {thumbs.map((u, i) => <img key={i} src={u} alt="" style={{ width: 66, height: 44, objectFit: 'cover', flex: '0 0 auto' }} />)}
+      <div className="group">
+        <div className="scan-summary">
+          {name && <div className="scan-line" style={{ color: 'var(--ink)', fontWeight: 600 }}><span style={{ color: 'var(--safelight)', display: 'grid' }}><Icon name="zip" size={24} /></span><span className="truncate">{name}</span></div>}
+          {thumbs.length > 0 && (
+            <div className="scan-thumbs">
+              {thumbs.map((u, i) => <img key={i} src={u} alt="" />)}
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, minWidth: 0 }}>
+            <div className="scan-line"><Icon name="photos" size={22} />{count}장</div>
+            {scanner && <div className="scan-line"><Icon name="scanner" size={22} /><span className="truncate">{scanner}</span></div>}
+          </div>
         </div>
-      )}
-      <div className="sub" style={{ display: 'flex', justifyContent: 'space-between', paddingInline: 4 }}>
-        <span>{count}장</span><span>{scanner ?? ''}</span>
       </div>
+      {foot && <p className="footnote">{foot}</p>}
     </div>
   )
 }
@@ -206,8 +212,8 @@ function ranges(timeline: FrameInfo[], key: (f: FrameInfo) => string) {
   return out.map((r) => ({ label: r.key, frames: r.start === r.end ? `${r.start}번` : `${r.start}–${r.end}번` }))
 }
 
-function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll, onRoll, onSave }: {
-  roll: Roll; sets: ScanResult['primary'][]; setIndex: number; onSetIndex: (i: number) => void; scanner?: string
+function Confirmation({ roll, sets, setIndex, onSetIndex, onChangeRoll, onRoll, onSave }: {
+  roll: Roll; sets: ScanResult['primary'][]; setIndex: number; onSetIndex: (i: number) => void
   onChangeRoll?: () => void; onRoll: (r: Roll) => void; onSave: (meterOffset: number, reversed: boolean) => void
 }) {
   const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
@@ -221,20 +227,26 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
   // 사진에 위치가 몇 장 들어가는지
   const located = timeline.filter((f) => f.location?.point).length
   const outOfRange = roll.locations.find((l) => l.startFrame > count)
+  const gap = locationGap(timeline)
+  const lens = useLiveQuery(() => (roll.lensId ? db.lenses.get(roll.lensId) : undefined), [roll.lensId])
   return (
     <>
       <div className="section">
         <div className="group">
           <div className="row static">
-            <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={64} />
+            <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={72} />
             <div className="grow">
-              <b>{rollFilmName(roll)}</b>
-              <div className="sub">{cameraName(camera, roll)}</div>
-              {roll.lab && <div className="sub">{roll.lab}</div>}
+              <b style={{ fontWeight: 600 }}>{rollFilmName(roll)}</b>
+              <div style={{ fontSize: 15, color: 'var(--muted)' }}>{[cameraName(camera, roll), lens?.model].filter(Boolean).join(' + ')}</div>
+              {roll.lab && <div className="sub" style={{ fontSize: 12 }}>{roll.lab}</div>}
             </div>
-            {onChangeRoll && <button className="btn ghost small" onClick={onChangeRoll}>다른 롤</button>}
           </div>
+          {onChangeRoll && <button className="row accent" style={{ fontSize: 13 }} onClick={onChangeRoll}>다른 롤 선택</button>}
         </div>
+      </div>
+      <div className="section">
+        <h2>사진 {count}장</h2>
+        <div className="group"><ScanStrip files={(reversed ? reversedSet(sets[setIndex]) : sets[setIndex]).files} /></div>
       </div>
       {sets.length > 1 && (
         <div className="section">
@@ -249,21 +261,6 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
           </div>
         </div>
       )}
-      <div className="section">
-        <h2>촬영일</h2>
-        <div className="group">
-          {unknownDate
-            ? <div className="row static"><span className="grow">알 수 없음</span><span className="value">원본 날짜 유지</span></div>
-            : ranges(timeline, (f) => fmtDay(f.date)).map((r) => (
-              <div key={r.label + r.frames} className="row static"><span className="grow">{r.label}</span><span className="value">{r.frames}</span></div>
-            ))}
-        </div>
-      </div>
-      <div className="section">
-        <h2>사진 {count}장</h2>
-        <ScanStrip files={(reversed ? reversedSet(sets[setIndex]) : sets[setIndex]).files} />
-        <p className="footnote">눌러서 크게 볼 수 있어요.</p>
-      </div>
       {count > 1 && (
         <div className="section">
           <div className="group">
@@ -274,6 +271,16 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
         </div>
       )}
       <ExposureMap roll={roll} count={count} offset={offset} onOffset={setOffset} />
+      <div className="section">
+        <h2>촬영일</h2>
+        <div className="group">
+          {unknownDate
+            ? <div className="row static"><span className="grow">알 수 없음</span><span className="value">원본 날짜 유지</span></div>
+            : ranges(timeline, (f) => fmtDay(f.date)).map((r) => (
+              <div key={r.label + r.frames} className="row static"><span className="grow">{r.label}</span><span className="value">{r.frames}</span></div>
+            ))}
+        </div>
+      </div>
       {count > 0 && (
         <div className="section">
           <h2>장소</h2>
@@ -282,14 +289,16 @@ function Confirmation({ roll, sets, setIndex, onSetIndex, scanner, onChangeRoll,
               <div key={r.label + r.frames} className="row static"><span className="grow">{r.label}</span><span className="value">{r.frames}</span></div>
             ))}
             <div className="row static"><span className="grow">위치가 들어가는 사진</span><span className="value">{count}장 중 {located}장</span></div>
+            {gap && <LocationGap row roll={roll} count={count} onSaved={(p) => onRoll({ ...roll, ...p })} />}
           </div>
-          <LocationGap roll={roll} count={count} onSaved={(p) => onRoll({ ...roll, ...p })} />
-          {outOfRange && <p className="footnote warn">'{outOfRange.name}'는 {outOfRange.startFrame}번부터로 기록했는데 스캔은 {count}장이에요.</p>}
+          {gap && <p className="footnote warn">{gapText(gap)}</p>}
         </div>
       )}
-      {scanner && <p className="footnote">스캐너: {scanner}</p>}
-      <button className="btn primary block" style={{ marginTop: 8 }} onClick={() => onSave(offset, reversed)}>{count}장에 촬영 정보 기록하기</button>
-      <p className="footnote" style={{ textAlign: 'center' }}>사진은 이 기기 브라우저 안에서만 처리돼요. 어디에도 올라가지 않아요.</p>
+      {outOfRange && <div className="section"><div className="group"><div className="row static" style={{ fontSize: 13, color: 'var(--warn)' }}>'{outOfRange.name}'는 {outOfRange.startFrame}번부터로 기록했는데 스캔은 {count}장이에요.</div></div></div>}
+      <div className="section" style={{ marginTop: 35 }}>
+        <button className="btn primary block save" onClick={() => onSave(offset, reversed)}>롤 보관함에 {count}장 저장</button>
+        <p className="footnote">날짜·장소·카메라를 사진에 넣어 촬영 순서대로 저장돼요.</p>
+      </div>
     </>
   )
 }
@@ -303,12 +312,7 @@ function ExposureMap({ roll, count, offset, onOffset }: { roll: Roll; count: num
     <div className="section">
       <h2>노출</h2>
       <div className="group">
-        {features.frameShift && <div className="row static">
-          <span className="grow">번호 맞추기</span>
-          <button className="btn small" aria-label="한 칸 앞으로" disabled={offset <= -meterAlignLimit} onClick={() => nudge(-1)}>−</button>
-          <span className="value" style={{ minWidth: 28, textAlign: 'center' }}>{offset > 0 ? `+${offset}` : offset}</span>
-          <button className="btn small" aria-label="한 칸 뒤로" disabled={offset >= meterAlignLimit} onClick={() => nudge(1)}>+</button>
-        </div>}
+        {features.frameShift ? <StepRow label="번호 맞추기" value={offset > 0 ? `+${offset}` : String(offset)} lowDone={offset <= -meterAlignLimit} highDone={offset >= meterAlignLimit} onStep={nudge} /> : null}
         {matched.map((s) => (
           <div key={s.pos} className="row static">
             <span className="grow">
@@ -379,9 +383,9 @@ export function ScanStrip({ files }: { files: { name: string; data: Uint8Array; 
   const [open, setOpen] = useState<number | null>(null)
   return (
     <>
-      <div className="strip" style={{ padding: 6, gap: 6 }}>
+      <div className="scan-strip">
         {urls.map((u, i) => (
-          <button key={i} onClick={() => setOpen(i)} style={{ flex: '0 0 auto', border: 0, padding: 0, background: 'none', display: 'grid', gap: 3, justifyItems: 'center', color: 'var(--edge-ink)', fontSize: 11 }}>
+          <button key={i} onClick={() => setOpen(i)} style={{ flex: '0 0 auto', border: 0, padding: 0, background: 'none', display: 'grid', gap: 3, justifyItems: 'center', color: 'var(--muted)', fontSize: 11 }}>
             {u ? <img src={u} alt="" loading="lazy" style={{ width: 96, height: 66, objectFit: 'cover', borderRadius: 6 }} />
               : <span style={{ width: 96, height: 66, display: 'grid', placeItems: 'center', background: '#000', borderRadius: 6 }}>{files[i].type.toUpperCase()}</span>}
             <span>{i + 1}</span>

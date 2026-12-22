@@ -18,6 +18,14 @@ import { cameraPhotoURL } from '../photoStore'
 import { seedExample } from '../seed'
 import { searchMatch } from '../core/searchAlias'
 
+/** "3개월 전 교체" (아이폰과 같은 말) */
+export function batteryAge(at?: number) {
+  if (!at) return '기록 없음'
+  const days = Math.floor((Date.now() - at) / 86400000)
+  const t = days < 1 ? '오늘' : days < 7 ? `${days}일 전` : days < 30 ? `${Math.floor(days / 7)}주 전` : days < 365 ? `${Math.floor(days / 30)}개월 전` : `${Math.floor(days / 365)}년 전`
+  return `${t} 교체`
+}
+
 export const batteryDue = (c: Camera) =>
   !!c.batteryAt && !(c.battery ?? '').startsWith('필요 없음') && Date.now() - c.batteryAt > 365 * 864e5
 

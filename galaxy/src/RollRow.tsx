@@ -71,7 +71,7 @@ export function RollCard({ roll, onPress, onLongPress }: { roll: Roll; onPress: 
 
 /** 대표 사진, 없으면 첫 컷 (웹과 같음) */
 function useCoverFrame(roll: Roll) {
-  return useLiveQuery(async () => {
+  return useLiveQuery(() => {
     return db.frames.where('rollId').equals(roll.id).choose((rows) => {
       const list = [...rows].sort((a, b) => a.index - b.index)
       return list.find((f) => f.index === (roll.coverIndex ?? 1)) ?? list.find((f) => f.index >= 1) ?? list[0]

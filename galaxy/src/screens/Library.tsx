@@ -1,7 +1,7 @@
 // 웹 pages/Library.tsx
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BackupNudge } from '../BackupNudge'
-import { Animated, Easing, Image, LayoutAnimation, Pressable, Vibration, View, type LayoutRectangle } from 'react-native'
+import { Animated, Easing, Image, LayoutAnimation, Pressable, Vibration, View, useWindowDimensions, type LayoutRectangle } from 'react-native'
 import { Text } from '../text'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { db, kept } from '../data'
@@ -23,6 +23,14 @@ import { cameraGroups, cameraKey, groupSections, type GearGroup, filmStockGroupO
 import { Settings } from './Settings'
 import { searchMatch } from '../core/searchAlias'
 
+/** "3개월 전 교체" (아이폰과 같은 말) */
+export function batteryAge(at?: number) {
+  if (!at) return '기록 없음'
+  const days = Math.floor((Date.now() - at) / 86400000)
+  const t = days < 1 ? '오늘' : days < 7 ? `${days}일 전` : days < 30 ? `${Math.floor(days / 7)}주 전` : days < 365 ? `${Math.floor(days / 30)}개월 전` : `${Math.floor(days / 365)}년 전`
+  return `${t} 교체`
+}
+
 export const batteryDue = (c: Camera) =>
   !!c.batteryAt && !(c.battery ?? '').startsWith('필요 없음') && Date.now() - c.batteryAt > 365 * 864e5
 
@@ -33,9 +41,9 @@ export function Library() {
   const nav = useNav()
   const cameras = useLiveQuery(() => db.cameras.orderBy('sortOrder').filter((x) => !x.deletedAt && !x.soldAt).toArray(), [])
   // 판 카메라: 목록 맨 아래 따로 (순서 바꾸기·필름 장착에서 빠진다, 아이폰·웹과 같음)
-  const soldCameras = useLiveQuery(async () => (await db.cameras.filter((x) => !x.deletedAt && !!x.soldAt).toArray())
+  const soldCameras = useLiveQuery(() => (db.cameras.filter((x) => !x.deletedAt && !!x.soldAt).toArraySync())
     .sort((a, b) => (b.soldAt ?? 0) - (a.soldAt ?? 0)), []) ?? []
-  const rolls = useLiveQuery(async () => (await db.rolls.where('status').equals('loaded').toArray()).filter(kept), []) ?? []
+  const rolls = useLiveQuery(() => (db.rolls.where('status').equals('loaded').toArraySync()).filter(kept), []) ?? []
   const [adding, setAdding] = useState(false)
   const [gear, setGear] = useState<GearKind | 'camera'>('camera')
   const [tag, setTag] = useState<string>()
@@ -49,12 +57,12 @@ export function Library() {
   const [filmSortDesc, setFilmSortDesc] = useState(() => getPref('filmLotSortDesc', '' as string) === '1')
   const query = search.trim().toLowerCase()
   useEffect(() => { void migrateAccessories() }, [])
-  const lensTags = useLiveQuery(async () => (await db.lenses.toArray()).flatMap((x) => x.tags ?? []), []) ?? []
-  const filterTags = useLiveQuery(async () => (await db.filters.toArray()).flatMap((x) => x.tags ?? []), []) ?? []
+  const lensTags = useLiveQuery(() => (db.lenses.toArraySync()).flatMap((x) => x.tags ?? []), []) ?? []
+  const filterTags = useLiveQuery(() => (db.filters.toArraySync()).flatMap((x) => x.tags ?? []), []) ?? []
   // 탭 이름 옆 개수: 카메라·렌즈·액세서리는 몇 개, 필름은 재고 몇 롤 (아이폰·웹과 같음)
-  const tabCounts = useLiveQuery(async () => ({
-    lens: (await db.lenses.toArray()).filter((l) => !l.soldAt).length, filter: (await db.filters.toArray()).length,
-    film: (await db.filmLots.toArray()).reduce((n, l) => n + Math.max(0, l.count ?? 0), 0),
+  const tabCounts = useLiveQuery(() => ({
+    lens: (db.lenses.toArraySync()).filter((l) => !l.soldAt).length, filter: (db.filters.toArraySync()).length,
+    film: (db.filmLots.toArraySync()).reduce((n, l) => n + Math.max(0, l.count ?? 0), 0),
   }), []) ?? { lens: 0, filter: 0, film: 0 }
   const [gearAdd, setGearAdd] = useState(false)
   const [settings, setSettings] = useState<boolean | 'backup'>(false)
@@ -67,7 +75,8 @@ export function Library() {
   const dragRef = useRef<Drag | null>(null)
   const slotsAtStart = useRef<LayoutRectangle[]>([])
   const layouts = useRef(new Map<string, LayoutRectangle>())
-  const [width, setWidth] = useState(0)
+  // 재기 전에도 칸 너비를 알아야 카드가 들쭉날쭉하게 나왔다가 바뀌지 않는다 (양옆 여백 16)
+  const [width, setWidth] = useState(useWindowDimensions().width - 32)
   const signature = (cameras ?? []).map((x) => x.id).join('|')
 
   // 저장된 순서가 바뀌면 따라간다 (끄는 중에는 건드리지 않음)
@@ -333,7 +342,7 @@ function CameraCard({ camera, roll, editing }: { camera: Camera; roll?: Roll; ed
   return (
     <View style={{ backgroundColor: c.card, borderRadius: 18, padding: 14, gap: 10, minWidth: 0, overflow: 'hidden',
       borderWidth: 0.5, borderColor: c.sep }}>
-      <Pressable disabled={editing} onPress={open} style={bleed
+      <Pressable key={bleed ? 'fill' : 'fit'} disabled={editing} onPress={open} style={bleed
         ? { height: 124, marginHorizontal: -14, marginTop: -14, overflow: 'hidden' }
         : { height: 110, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
         {bleed ? <CameraCover camera={camera} height={124} fill /> : <CameraCover camera={camera} height={110} />}

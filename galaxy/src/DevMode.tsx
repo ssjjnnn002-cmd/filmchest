@@ -1,9 +1,9 @@
 // 개발자 모드 (웹 Settings DevModeRow · core/devMode와 같음): 앱 버전을 5초 누르면 줄이 나타나고, 관리자 코드를 넣으면 켜진다.
 // 켜면 '샘플 기록'(진짜 기록과 따로 둔 시험용 롤·사진)을 켜고 끌 수 있다.
 import { useState, useSyncExternalStore } from 'react'
-import { Pressable, Switch, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Text } from './text'
-import { Field, Group, Row, RowText, Section } from './kit'
+import { Field, Group, Row, Toggle, Line, RowText, Section } from './kit'
 import { Confirm, Sheet, SheetBtn } from './overlay'
 import { getPref, isSampleMode, setPref, setSampleMode } from './store'
 import { useTheme } from './theme'
@@ -49,14 +49,11 @@ export function VersionAndDevRows({ version, onSwitched }: { version: string; on
           <Text style={{ fontSize: 17, color: c.muted }}>{version}</Text>
         </View>
       </Pressable>
-      {on || shown ? <Row value={on ? '켜짐' : undefined} onPress={() => (on ? setOffAsk(true) : setAsking(true))}><RowText>개발자 모드</RowText></Row> : null}
+      {on || shown ? <><Line /><Row value={on ? '켜짐' : undefined} onPress={() => (on ? setOffAsk(true) : setAsking(true))}><RowText>개발자 모드</RowText></Row></> : null}
       {on || sample ? (
-        <View style={{ minHeight: 52, paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={{ flex: 1, fontSize: 17, color: c.ink }}>샘플 기록</Text>
-          <Switch value={sample} onValueChange={(v) => switchSample(v, onSwitched)} />
-        </View>
+        <><Line /><Toggle label="샘플 기록" value={sample} onChange={(v) => switchSample(v, onSwitched)} /></>
       ) : null}
-      {sample ? <Row onPress={() => setResetAsk(true)}><RowText>샘플 처음대로</RowText></Row> : null}
+      {sample ? <><Line /><Row accent onPress={() => setResetAsk(true)}>샘플 처음대로</Row></> : null}
       {asking ? (
         <Sheet title="개발자 모드" onClose={close} left={<SheetBtn label="취소" onPress={close} />} right={<SheetBtn label="켜기" accent onPress={submit} />}>
           <Section foot={wrong ? '코드가 맞지 않아요.' : undefined} warn={wrong}>

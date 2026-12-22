@@ -1,4 +1,5 @@
 // 웹 pages/LoadFilm.tsx
+import { rollFilmName } from '../core/display'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { Text } from '../text'
@@ -10,7 +11,7 @@ import { formatInfo, uid } from '../core/types'
 import { allFilms, filmById, filmDisplayName, popularFilms } from '../core/films'
 import { hasExpiredLot, lotShots, lotToUse, stockCount } from '../core/filmStock'
 import { lensesFor } from '../core/lenses'
-import { Btn, CameraCover, Canister, Chip, DateInput, Field, Footnote, Group, Row, RowText, Section, Select, Toggle } from '../kit'
+import { Btn, CameraCover, Canister, Chip, DateInput, Field, Footnote, Group, Row, RowText, Section, Select, Toggle, StepRow } from '../kit'
 import { Confirm, Sheet, SheetBtn } from '../overlay'
 import { currentPlace, locationAvailable, weatherAt } from '../platform'
 import { useTheme } from '../theme'
@@ -29,6 +30,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
   const [filmId, setFilmId] = useState<string>()
   const [lensId, setLensId] = useState('')
   const [newLens, setNewLens] = useState('')
+  const [newLensBrand, setNewLensBrand] = useState('')
   const [push, setPush] = useState(0)
   const [today, setToday] = useState(true)
   const [startAt, setStartAt] = useState(Date.now())
@@ -92,7 +94,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
     if (!camera || !film) return
     let lens = mountLenses.find((l) => l.id === lensId)
     if (!lens && newLens.trim() && camera.mount) {
-      lens = { id: uid(), brand: camera.brand, model: newLens.trim(), mount: camera.mount, createdAt: Date.now() }
+      lens = { id: uid(), brand: newLensBrand.trim() || camera.brand, model: newLens.trim(), mount: camera.mount, createdAt: Date.now() }
       await db.lenses.add(lens)
     }
     if (loaded) await db.rolls.update(loaded.id, { status: 'finished', finishedAt: Date.now() })
@@ -128,42 +130,46 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
   return (
     <Sheet title="필름 장착하기" onClose={() => onClose()}
       right={<SheetBtn label="장착" accent disabled={!camera || !film || !lensReady} onPress={() => expired ? setConfirmExpired(true) : load()} />}>
-      <Section title="카메라" foot={loaded ? "지금 장착된 필름은 '촬영 완료'로 바뀌어요." : undefined} warn>
+      <Section title="카메라">
         {cameras?.length === 0 ? <Group><Row onPress={() => setAddingCamera(true)}><Icon name="plus" size={22} color={c.safelight} /><RowText color={c.safelight}>카메라 추가</RowText></Row></Group> : null}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 2, paddingTop: 2, paddingBottom: 4 }}>
+        {cameras?.length ? <Group>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 16 }} contentContainerStyle={{ gap: 10, paddingVertical: 15 }}>
           {pickOrder.map((x) => {
             const on = x.id === cameraId
             return (
               <Pressable key={x.id} onPress={() => { setCameraId(x.id); setLensId('') }} style={({ pressed }) => ({
-                width: 116, borderRadius: 16, backgroundColor: on ? c.soft : c.cell, borderWidth: on ? 2 : 1, borderColor: on ? c.safelight : c.sep,
-                paddingVertical: on ? 7 : 8, paddingHorizontal: on ? 5 : 6, alignItems: 'center', gap: 2, transform: [{ scale: pressed ? 0.975 : 1 }],
+                width: 116, height: 86, borderRadius: 12, backgroundColor: on ? c.soft : 'transparent', borderWidth: on ? 2 : 1, borderColor: on ? c.safelight : c.sep,
+                paddingHorizontal: on ? 5 : 6, alignItems: 'center', justifyContent: 'center', gap: 4, transform: [{ scale: pressed ? 0.975 : 1 }],
               })}>
                 <CameraCover camera={x} height={56} />
-                <Text numberOfLines={1} style={{ fontSize: 12, color: c.ink, maxWidth: '100%' }}>{x.brand} {x.model}</Text>
+                <Text numberOfLines={1} style={{ fontSize: 11, color: c.ink, maxWidth: '100%' }}>{x.brand} {x.model}</Text>
               </Pressable>
             )
           })}
         </ScrollView>
+        {loaded ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 16 }}>
+          <Icon name="info" size={18} color={c.warn} />
+          <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: c.warn }}>지금 장착된 {rollFilmName(loaded)}은(는) 촬영을 끝낸 롤로 옮겨져요.</Text>
+        </View> : null}
+        </Group> : null}
       </Section>
 
       {camera?.mount ? (
         <Section title={`렌즈 · ${camera.mount}`} foot={!lensReady ? '끼운 렌즈를 골라 주세요. 중간에 바꿔 끼우면 롤 화면에서 기록할 수 있어요.' : undefined} warn>
           <Group>
             <Field label="렌즈">
-              {lensId === '' ? (
-                <Select value={'' as string} title="렌즈" onChange={setLensId}
-                  options={[['', '렌즈 고르기'], ...mountLenses.map((l): [string, string] => [l.id, `${l.brand} ${l.model}`]), ['__new', '새 렌즈 추가…']]} />
-              ) : (
-                <Select value={lensId} title="렌즈" onChange={setLensId}
-                  options={[...mountLenses.map((l): [string, string] => [l.id, `${l.brand} ${l.model}`]), ['__new', '새 렌즈 추가…']]} />
-              )}
+              <Select value={lensId === '__new' ? '' : lensId} title="렌즈" onChange={setLensId}
+                options={[['', '렌즈 고르기'], ...mountLenses.map((l): [string, string] => [l.id, `${l.brand} ${l.model}`])]} />
             </Field>
             {lensId === '__new' ? [
-              <Field key="new" label="새 렌즈" value={newLens} onChangeText={setNewLens} autoCorrect={false} />,
-              <ScrollView key="suggest" horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingHorizontal: 18, paddingBottom: 12 }}>
+              <Field key="brand" label="제조사" value={newLensBrand} onChangeText={setNewLensBrand} autoCorrect={false} />,
+              <Field key="new" label="렌즈" value={newLens} onChangeText={setNewLens} autoCorrect={false} />,
+              <ScrollView key="suggest" horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingHorizontal: 16, paddingVertical: 12 }}>
                 {lensesFor(camera.mount, newLens).slice(0, 8).map((l) => <Chip key={l} label={l} flat onPress={() => setNewLens(l)} />)}
               </ScrollView>,
-            ] : null}
+            ] : (
+              <Row onPress={() => setLensId('__new')}><Icon name="plus" size={22} color={c.safelight} /><RowText color={c.safelight}>새 렌즈 추가</RowText></Row>
+            )}
           </Group>
         </Section>
       ) : null}
@@ -176,16 +182,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
       {true ? (
         <Section foot={today && isToday ? (locationAvailable() ? '지금 시각과 현재 위치를 첫 촬영일로 기록해요.' : '지금 시각을 첫 촬영일로 기록해요. 장소는 롤 화면에서 넣을 수 있어요.') : undefined}>
           <Group>
-            <View style={{ minHeight: 52, paddingVertical: 10, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <Text style={{ fontSize: 17, color: c.ink }}>감도</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Btn label="−" size="small" disabled={!film} onPress={() => setPush(Math.max(-2, push - 1))} />
-                <Text style={{ minWidth: 110, textAlign: 'center', fontSize: 17, fontWeight: film ? '700' : '500', color: film ? c.ink : c.muted, fontVariant: ['tabular-nums'] }}>
-                  {film ? `ISO ${shotISO ?? film.iso}${push !== 0 ? ` (${push > 0 ? '+' : ''}${push})` : ''}` : '선택 안 됨'}
-                </Text>
-                <Btn label="+" size="small" disabled={!film} onPress={() => setPush(Math.min(3, push + 1))} />
-              </View>
-            </View>
+            <StepRow label="감도" value={film ? `ISO ${shotISO ?? film.iso}${push !== 0 ? ` (${push > 0 ? '+' : ''}${push} 스톱)` : ''}` : '선택 안 됨'} disabled={!film} lowDone={push <= -2} highDone={push >= 3} onStep={(d) => setPush(Math.min(3, Math.max(-2, push + d)))} />
             <ShotsField format={camFormat} value={shots} onChange={setShotsPick} />
             <Toggle label="오늘을 촬영일로 설정하기" value={today} onChange={setToday} />
             {today ? <Field label="날짜"><DateInput value={startAt} max={Date.now()} onChange={setStartAt} /></Field> : null}

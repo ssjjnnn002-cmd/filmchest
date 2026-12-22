@@ -9,7 +9,7 @@ import { CameraEdit } from './CameraEdit'
 import { ShotsField } from './Editors'
 import { CustomFilmEdit } from './CustomFilmEdit'
 import { lensesFor } from '../core/lenses'
-import { CameraCover, Confirm, Icon, Sheet, toInputDate } from '../ui/common'
+import { CameraCover, Confirm, Icon, Sheet, toInputDate, StepRow, rollFilmName } from '../ui/common'
 import { currentPlace, locationAvailable, weatherAt } from '../platform'
 import { FilmPicker } from '../ui/FilmPicker'
 
@@ -22,6 +22,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
   const [filmId, setFilmId] = useState<string>()
   const [lensId, setLensId] = useState('')
   const [newLens, setNewLens] = useState('')
+  const [newLensBrand, setNewLensBrand] = useState('')
   const [push, setPush] = useState(0)
   const [today, setToday] = useState(true)
   const [startDay, setStartDay] = useState(toInputDate(Date.now()))
@@ -85,7 +86,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
     if (!camera || !film) return
     let lens = mountLenses.find((l) => l.id === lensId)
     if (!lens && newLens.trim() && camera.mount) {
-      lens = { id: uid(), brand: camera.brand, model: newLens.trim(), mount: camera.mount, createdAt: Date.now() }
+      lens = { id: uid(), brand: newLensBrand.trim() || camera.brand, model: newLens.trim(), mount: camera.mount, createdAt: Date.now() }
       await db.lenses.add(lens)
     }
     if (loaded) await db.rolls.update(loaded.id, { status: 'finished', finishedAt: Date.now() })
@@ -119,7 +120,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
       <div className="section">
         <h2>카메라</h2>
         {cameras?.length === 0 && <div className="group"><button className="row accent" onClick={() => setAddingCamera(true)}><Icon name="plus" /> <span className="grow">카메라 추가</span></button></div>}
-        {!!cameras?.length && <div className="group" style={{ padding: '16px 0' }}><div className="chips" style={{ padding: '0 16px' }}>
+        {!!cameras?.length && <div className="group"><div className="chips camera-strip">
           {pickOrder.map((c) => {
             return (
               <button key={c.id} className={`camera-pick ${c.id === cameraId ? 'on' : ''}`} onClick={() => { setCameraId(c.id); setLensId('') }}>
@@ -128,8 +129,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
               </button>
             )
           })}
-        </div></div>}
-        {loaded && <p className="footnote warn">지금 장착된 필름은 '촬영 완료'로 바뀌어요.</p>}
+        </div>{loaded && <div className="row static inline-note"><Icon name="info" size={18} /> <span className="grow">지금 장착된 {rollFilmName(loaded)}은(는) 촬영을 끝낸 롤로 옮겨져요.</span></div>}</div>}
       </div>
 
       {camera?.mount && (
@@ -138,16 +138,20 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
           <div className="group">
             <div className="field">
               <label htmlFor="lf-lens">렌즈</label>
-              <select id="lf-lens" className="input" value={lensId} onChange={(e) => setLensId(e.target.value)}>
+              <select id="lf-lens" className="input" value={lensId === '__new' ? '' : lensId} onChange={(e) => setLensId(e.target.value)}>
                 <option value="" disabled>렌즈 고르기</option>
                 {mountLenses.map((l) => <option key={l.id} value={l.id}>{l.brand} {l.model}</option>)}
-                <option value="__new">새 렌즈 추가…</option>
               </select>
             </div>
+            {lensId !== '__new' && <button type="button" className="row accent" onClick={() => setLensId('__new')}><Icon name="plus" /> <span className="grow">새 렌즈 추가</span></button>}
             {lensId === '__new' && (
               <>
                 <div className="field">
-                  <label htmlFor="lf-newlens">새 렌즈</label>
+                  <label htmlFor="lf-newbrand">제조사</label>
+                  <input id="lf-newbrand" className="input" value={newLensBrand} onChange={(e) => setNewLensBrand(e.target.value)} autoComplete="off" />
+                </div>
+                <div className="field">
+                  <label htmlFor="lf-newlens">렌즈</label>
                   <input id="lf-newlens" className="input" value={newLens} onChange={(e) => setNewLens(e.target.value)} autoComplete="off" />
                 </div>
                 <div className="suggest">
@@ -170,16 +174,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
       {(
         <div className="section">
           <div className="group">
-            <div className="toggle">
-              <span>감도</span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button className="btn small" disabled={!film} onClick={() => setPush(Math.max(-2, push - 1))} aria-label="감도 낮추기">−</button>
-                <b style={{ minWidth: 110, textAlign: 'center', fontVariantNumeric: 'tabular-nums', color: film ? undefined : 'var(--muted)', fontWeight: film ? undefined : 500 }}>
-                  {film ? <>ISO {shotISO ?? film.iso}{push !== 0 && ` (${push > 0 ? '+' : ''}${push})`}</> : '선택 안 됨'}
-                </b>
-                <button className="btn small" disabled={!film} onClick={() => setPush(Math.min(3, push + 1))} aria-label="감도 높이기">+</button>
-              </span>
-            </div>
+            <StepRow label="감도" value={film ? `ISO ${shotISO ?? film.iso}${push !== 0 ? ` (${push > 0 ? '+' : ''}${push} 스톱)` : ''}` : '선택 안 됨'} disabled={!film} lowDone={push <= -2} highDone={push >= 3} onStep={(d) => setPush(Math.min(3, Math.max(-2, push + d)))} />
             <ShotsField format={camFormat} value={shots} onChange={setShotsPick} />
             <label className="toggle">
               <span>오늘을 촬영일로 설정하기</span>

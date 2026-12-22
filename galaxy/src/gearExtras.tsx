@@ -17,11 +17,11 @@ import { Icon } from './icons'
 const cleanTag = (raw: string) => raw.trim().replace(/^#+/, '').trim()
 
 export function useAllTags() {
-  const lists = useLiveQuery(async () => [
-    ...(await db.cameras.toArray()).map((x) => x.tags ?? []),
-    ...(await db.lenses.toArray()).map((x) => x.tags ?? []),
-    ...(await db.filters.toArray()).map((x) => x.tags ?? []),
-    ...(await db.rolls.toArray()).map((x) => x.tags ?? []),
+  const lists = useLiveQuery(() => [
+    ...(db.cameras.toArraySync()).map((x) => x.tags ?? []),
+    ...(db.lenses.toArraySync()).map((x) => x.tags ?? []),
+    ...(db.filters.toArraySync()).map((x) => x.tags ?? []),
+    ...(db.rolls.toArraySync()).map((x) => x.tags ?? []),
   ], [])
   return useMemo(() => (lists ?? []).flat(), [lists])
 }
@@ -151,7 +151,7 @@ export async function migrateAccessories() {
 }
 
 /** 비워 둘 수 있는 날짜: 누르면 바로 달력, × 로 지우기 */
-export function OptionalDate({ label, value, onChange, max }: { label: string; value?: number; onChange: (v?: number) => void; max?: number }) {
+export function OptionalDate({ label, value, onChange, max, sub, warn }: { /** 이름 아래 작은 글 (주면 날짜 칸은 늘 보인다, 아이폰과 같음) */ sub?: string; warn?: boolean; label: string; value?: number; onChange: (v?: number) => void; max?: number }) {
   const c = useTheme()
   const open = () => Picker.open({
     value: new Date(value ?? Date.now()), mode: 'date', maximumDate: max ? new Date(max) : undefined,
@@ -160,14 +160,17 @@ export function OptionalDate({ label, value, onChange, max }: { label: string; v
       const x = new Date(picked); x.setHours(12, 0, 0, 0); onChange(x.getTime())
     },
   })
-  const d = value !== undefined ? new Date(value) : undefined
+  const d = value !== undefined ? new Date(value) : sub ? new Date() : undefined
   return (
     <Row>
-      <Text style={{ flex: 1, fontSize: 17, color: c.ink }}>{label}</Text>
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={{ fontSize: 17, color: c.ink }}>{label}</Text>
+        {sub ? <Text style={{ fontSize: 12, color: warn ? c.warn : c.muted }}>{sub}</Text> : null}
+      </View>
       <Pressable onPress={open} hitSlop={8}>
         <Text numberOfLines={1} style={d ? { fontSize: 17, color: c.ink, backgroundColor: c.fill, borderRadius: 999, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 6 } : { fontSize: 17, color: c.muted }}>{d ? `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.` : '기록 안 함'}</Text>
       </Pressable>
-      {d ? <Pressable onPress={() => onChange(undefined)} hitSlop={8} accessibilityLabel={`${label} 지우기`}><Text style={{ fontSize: 18, color: c.muted, marginLeft: 10 }}>×</Text></Pressable> : null}
+      {value !== undefined && !sub ? <Pressable onPress={() => onChange(undefined)} hitSlop={8} accessibilityLabel={`${label} 지우기`}><Text style={{ fontSize: 18, color: c.muted, marginLeft: 10 }}>×</Text></Pressable> : null}
     </Row>
   )
 }

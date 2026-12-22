@@ -42,7 +42,8 @@ export async function pickFiles(types: string[], multiple = true): Promise<Picke
       out.push({ uri, name: a.name, size: a.size ?? undefined, mimeType: a.mimeType ?? undefined })
       setPickState({ done: i + 1, total })
     }
-    setPickState(undefined)
+    // 다음 창이 뜰 때까지 안내를 남겨 둔다 (먼저 닫으면 아무 일도 없는 것처럼 보인다)
+    setTimeout(() => setPickState(undefined), 500)
     return out
   } catch {
     clearFolder('picked')

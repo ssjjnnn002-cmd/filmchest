@@ -15,7 +15,7 @@ import { RollRow } from '../ui/RollRow'
 import { CameraEdit } from './CameraEdit'
 import { PressMenu } from '../ui/PressMenu'
 import { SwipeRow } from '../ui/SwipeRow'
-import { batteryDue } from './Library'
+import { batteryAge, batteryDue } from './Library'
 
 function lensesOnCamera(camera: Camera, all: Lens[]) {
   if (camera.lensesChosen) {
@@ -105,7 +105,7 @@ export function CameraDetail({ id }: { id: string }) {
               <img src={photo} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain',
                 transform: `translate(${(camera.photoOffsetX ?? 0) * 100}%, ${(camera.photoOffsetY ?? 0) * 100}%) scale(${camera.photoScale ?? 1})` }} />
             </div>
-          : <div style={{ width: '100%' }}><Model3D profile={profileFor(camera.brand, camera.model, camera.style)} color="#1C1C1E" height={260} /></div>}
+          : <div style={{ width: '100%', marginBlock: 10 }}><Model3D profile={profileFor(camera.brand, camera.model, camera.style)} color="#1C1C1E" height={240} /></div>}
         <h2 style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{camera.brand} {camera.model}</h2>
         <span className="sub">{[formatInfo[camera.format].name, camera.mount ? `${camera.mount} 마운트` : camera.fixedLens].filter(Boolean).join(' · ')}</span>
       </div>
@@ -121,7 +121,7 @@ export function CameraDetail({ id }: { id: string }) {
             <>
               <div className="row static"><span className="grow">종류</span><span className="value">{camera.battery ?? '모름'}</span></div>
               <label className="row static">
-                <span className="grow">마지막 교체</span>
+                <span className="grow">마지막 교체<span style={{ display: 'block', fontSize: 12, color: batteryDue(camera) ? 'var(--warn)' : 'var(--muted)' }}>{batteryAge(camera.batteryAt)}</span></span>
                 <input type="date" className="input" aria-label="마지막 교체일" max={toInputDate(Date.now())}
                   style={{ width: 'auto', textAlign: 'right', color: batteryDue(camera) ? 'var(--warn)' : undefined }}
                   value={camera.batteryAt ? toInputDate(camera.batteryAt) : ''}

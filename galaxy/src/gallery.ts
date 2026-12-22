@@ -4,6 +4,7 @@ import { File } from 'expo-file-system'
 import { folder } from './files'
 import { getPref, setPref } from './store'
 import { db } from './data'
+import { quickGallery } from './unzip'
 
 // 저장한 사진 기억: 컷 id → 갤러리 사진 id·앨범 (롤 정보를 고치면 그 사진을 새 정보로 바꿔 넣으려고)
 type Saved = Record<string, { id: string; album: string }>
@@ -32,6 +33,13 @@ export async function saveImagesToGallery(items: { uri: string; name: string; ke
   for (const it of list) {
     const out = new File(dir, it.name.replace(/[/\\:]/g, '-'))
     try {
+      const quick = await quickGallery(it.uri, out.name, title)
+      if (quick) {
+        if (it.key) map[it.key] = { id: quick, album }
+        saved += 1
+        onProgress?.(saved, items.length)
+        continue
+      }
       if (out.exists) out.delete()
       new File(it.uri).copySync(out)
       let asset: MediaLibrary.Asset | undefined
@@ -44,8 +52,11 @@ export async function saveImagesToGallery(items: { uri: string; name: string; ke
       if (it.key && asset) map[it.key] = { id: asset.id, album }
       saved += 1
     } catch (e) {
-      error = (e as Error).message
-      console.warn('갤러리 저장', error)
+      const why = (e as Error).message
+      console.warn('갤러리 저장', why)
+      // 자리가 없으면 나머지도 못 넣는다
+      if (/ENOSPC|No space/i.test(why)) { error = '휴대폰 저장 공간이 부족해요'; break }
+      error = why
     }
     try { if (out.exists) out.delete() } catch { /* 다음에 덮어쓴다 */ }
     onProgress?.(saved, items.length)
@@ -91,6 +102,9 @@ type RollAlbums = Record<string, string>
 const rollAlbums = (): RollAlbums => { try { return JSON.parse(getPref('galleryRollAlbums', '{}')) as RollAlbums } catch { return {} } }
 
 /** 이 롤의 갤러리 앨범 이름. 처음이면 같은 이름 앨범이 있을 때 "2"처럼 번호를 붙여 새로 정한다 */
+/** 이미 정해 둔 이 롤의 앨범 이름 (없으면 undefined) */
+export const savedAlbumName = (rollId: string): string | undefined => rollAlbums()[rollId]
+
 export async function rollAlbumName(rollId: string, base: string) {
   const map = rollAlbums()
   if (map[rollId]) return map[rollId]

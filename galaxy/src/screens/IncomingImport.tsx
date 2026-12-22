@@ -7,11 +7,11 @@ import { useLiveQuery } from '../store'
 import { useNav } from '../App'
 import type { Roll } from '../core/types'
 import { lensIdAt } from '../core/types'
-import { previewZip } from '../core/zip'
 import { rollFilmName } from '../core/display'
 import { Field, Footnote, Group, Progress, Row, Section, Select, Spinner, Sub } from '../kit'
 import { Sheet, SheetBtn } from '../overlay'
-import { keepZips, readBytes } from '../files'
+import { keepZips } from '../files'
+import { peekZip } from '../unzip'
 import type { PickedFile } from '../pick'
 import { importScans, readFiles } from '../scan'
 import { useTheme } from '../theme'
@@ -21,7 +21,7 @@ import { ArchiveImport } from './ArchiveImport'
 export function IncomingImport({ files, onClose }: { files: PickedFile[]; onClose: () => void }) {
   const c = useTheme()
   const nav = useNav()
-  const rolls = useLiveQuery(async () => (await db.rolls.where('status').anyOf(['finished', 'atLab']).toArray()).filter(kept), []) ?? []
+  const rolls = useLiveQuery(() => (db.rolls.where('status').anyOf(['finished', 'atLab']).toArraySync()).filter(kept), []) ?? []
   const [step, setStep] = useState<'choose' | 'pending' | 'archive' | 'multi'>('choose')
   const samples = useZipSamples(files)
   const many = files.length > 1
@@ -58,7 +58,7 @@ function useZipSamples(files: PickedFile[]) {
     let cancel = false
     void (async () => {
       for (let i = 0; i < files.length; i++) {
-        const thumbs = await readBytes(files[i].uri).then((d) => previewZip(d, 6)).then((p) => p.thumbs).catch(() => [] as string[])
+        const thumbs = await peekZip(files[i].uri, 6).then((p) => p.thumbs).catch(() => [] as string[])
         if (cancel) return
         setSamples((s) => { const n = s.slice(); n[i] = thumbs; return n })
       }
@@ -88,7 +88,7 @@ function ZipPreviewRow({ name, thumbs }: { name: string; thumbs?: string[] }) {
 function MultiRollImport({ files, samples, onClose }: { files: PickedFile[]; samples: (string[] | undefined)[]; onClose: () => void }) {
   const c = useTheme()
   const nav = useNav()
-  const all = useLiveQuery(async () => (await db.rolls.where('status').anyOf(['finished', 'atLab']).reverse().sortBy('loadedAt')).filter(kept), [])
+  const all = useLiveQuery(() => (db.rolls.where('status').anyOf(['finished', 'atLab']).reverse().sortBySync('loadedAt')).filter(kept), [])
   const rolls: Roll[] = all ? [...all.filter((r) => r.status === 'atLab'), ...all.filter((r) => r.status === 'finished')] : []
   const [pick, setPick] = useState<string[]>([])
   const [busy, setBusy] = useState<{ roll: number; done: number; total: number } | null>(null)

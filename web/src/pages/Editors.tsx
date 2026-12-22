@@ -6,23 +6,14 @@ import type { Frame, GeoPoint, Lens, LocationSegment, Roll, ShootingDay } from '
 import { buildTimeline, fillLocation, locationGap } from '../core/timeline'
 import { resolvedDays, setDays, setPlace, span } from '../core/rangeEdit'
 import { formatInfo, isSelfDev, rollShots, SELF_DEV, shotChoices, uid, type FilmFormat } from '../core/types'
-import { Confirm, Icon, Sheet, rollCameraFormat, sortedLocations, toInputDate, toInputDateTime } from '../ui/common'
+import { Confirm, Icon, Sheet, StepRow, rollCameraFormat, sortedLocations, toInputDate, toInputDateTime } from '../ui/common'
 import { currentPlace, locationAvailable, parseCoordinates, placeSearchAvailable, searchPlaces, type Place, weatherAt } from '../platform'
 import { forgetSuggestion, hiddenSet, rememberSuggestion } from '../suggest'
 import { features } from '../core/features'
 
 
 function Stepper({ value, onChange, min = 1, max, label }: { value: number; onChange: (n: number) => void; min?: number; max: number; label: string }) {
-  return (
-    <div className="toggle">
-      <span>{label}</span>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button className="btn small" onClick={() => onChange(Math.max(min, value - 1))} aria-label="하나 줄이기">−</button>
-        <b style={{ minWidth: 72, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{value}번부터</b>
-        <button className="btn small" onClick={() => onChange(Math.min(max, value + 1))} aria-label="하나 늘리기">+</button>
-      </span>
-    </div>
-  )
+  return <StepRow label={label} value={`${value}번부터`} lowDone={value <= min} highDone={value >= max} onStep={(d) => onChange(Math.min(max, Math.max(min, value + d)))} />
 }
 
 /** 장소 고르기: 검색/현재 위치(가능할 때) 또는 이름 + 좌표 붙여넣기 */
@@ -215,7 +206,10 @@ export function DayEdit({ roll, day, onClose }: { roll: Roll; day?: ShootingDay;
 
 /** 장소 추가/수정: 필름 띠에서 컷 범위를 고르고 그 컷들의 장소를 정한다 (장소 미상도) */
 /** 사진에 위치가 안 들어가는 컷이 있으면 알리고, 그 자리에서 위치를 넣는다 (갤럭시와 같음) */
-export function LocationGap({ roll, count, onSaved }: { roll: Roll; count: number; onSaved?: (patch: Pick<Roll, 'locations' | 'meterShots'>) => void }) {
+/** 위치가 빠진 컷을 알리는 말 */
+export const gapText = (gap: { name?: string; count: number }) => gap.name ? `${gap.count}장은 '${gap.name}'의 위치를 몰라서 사진에 장소가 안 들어가요.` : `${gap.count}장은 장소 기록이 없어서 사진에 장소가 안 들어가요.`
+
+export function LocationGap({ roll, count, onSaved, row }: { roll: Roll; count: number; /** 묶음 안의 한 줄로 (안내 글은 부모가 쓴다) */ row?: boolean; onSaved?: (patch: Pick<Roll, 'locations' | 'meterShots'>) => void }) {
   const gap = locationGap(buildTimeline(roll, count))
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
@@ -223,8 +217,8 @@ export function LocationGap({ roll, count, onSaved }: { roll: Roll; count: numbe
   if (!gap) return null
   return (
     <>
-      <p className="footnote warn">{gap.name ? `${gap.count}장은 '${gap.name}'의 위치를 몰라서 사진에 장소가 안 들어가요.` : `${gap.count}장은 장소 기록이 없어서 사진에 장소가 안 들어가요.`}</p>
-      <button className="btn soft block" onClick={() => { setName(gap.name ?? ''); setPoint(undefined); setOpen(true) }}><Icon name="pin" size={18} /> 위치 넣기</button>
+      {!row && <p className="footnote warn">{gapText(gap)}</p>}
+      <button className={row ? 'row accent' : 'btn soft block'} onClick={() => { setName(gap.name ?? ''); setPoint(undefined); setOpen(true) }}><Icon name="pin" size={row ? 22 : 18} /> 위치 넣기</button>
       {open && (
         <Sheet title="위치 넣기" onClose={() => setOpen(false)}
           right={<button className="btn ghost" disabled={!point} onClick={async () => {
@@ -331,7 +325,7 @@ export function LabField({ value, onChange, id = 'lab-name' }: { value: string; 
           {labs.map((l) => (
             <span key={l} className={`chip-row ${l === value ? 'active' : ''}`}>
               <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onChange(l)}>{l}</button>
-              <button type="button" className="chip-x" aria-label={`${l} 추천 지우기`} onClick={() => { forgetSuggestion('labs', l); setRev((n) => n + 1) }}>×</button>
+              <button type="button" className="chip-x" aria-label={`${l} 추천 지우기`} onClick={() => { forgetSuggestion('labs', l); setRev((n) => n + 1) }}><Icon name="close" size={13} /></button>
             </span>
           ))}
         </div>
@@ -354,7 +348,7 @@ export function ShotsField({ format, value, onChange, id = 'film-shots' }: { for
         </span>
       </div>
       {picks.length > 0 && (
-        <div className="suggest">
+        <div className="suggest shots">
           {picks.map((n) => <button key={n} type="button" className={`chip ${n === value ? 'active' : ''}`} onClick={() => onChange(n)}>{n}장</button>)}
         </div>
       )}

@@ -23,7 +23,7 @@ async function setInProject(projectId: string, rollId: string, on?: boolean) {
 function Folder({ color, size = 26 }: { color: string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.2h7A2.5 2.5 0 0 1 21 8.7v8.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-11Z" fill={color} />
+      <path d="M4.6 4.6h4.1l1.9 1.7h8.8a2.4 2.4 0 0 1 2.4 2.4H2.2V7a2.4 2.4 0 0 1 2.4-2.4Z M2.2 9.7h19.6v7.6a2.4 2.4 0 0 1-2.4 2.4H4.6a2.4 2.4 0 0 1-2.4-2.4Z" fill={color} />
     </svg>
   )
 }
@@ -189,7 +189,7 @@ export function RollProjects({ roll }: { roll: Roll }) {
             {mine.map((p) => <span key={p.id} className="project-chip" style={{ color: colorOf(p), background: `${colorOf(p)}22` }}><Folder color={colorOf(p)} size={14} /> {p.name}</span>)}
           </div>
         )}
-        <button className="row accent" onClick={() => setPicking(true)}><Icon name="plus" /> {mine.length ? '프로젝트 바꾸기' : '프로젝트에 담기'}</button>
+        <button className="row accent" onClick={() => setPicking(true)}><Icon name="folderPlus" size={24} /> {mine.length ? '프로젝트 바꾸기' : '프로젝트에 담기'}</button>
       </div>
       {picking && <RollProjectsPicker roll={roll} onClose={() => setPicking(false)} />}
     </div>

@@ -18,13 +18,13 @@ export function ScanStrip({ files }: { files: ScanFile[] }) {
   return (
     <>
       <FlatList horizontal data={files} keyExtractor={(_, i) => String(i)} initialNumToRender={6} windowSize={5} showsHorizontalScrollIndicator={false}
-        style={{ backgroundColor: c.filmBase, borderRadius: 14 }} contentContainerStyle={{ padding: 6, gap: 6 }}
+        style={{ marginHorizontal: 8 }} contentContainerStyle={{ paddingVertical: 11, gap: 6 }}
         renderItem={({ item, index }) => (
           <Pressable onPress={() => setOpen(index)} style={{ alignItems: 'center', gap: 3 }}>
             {viewable(item.type)
               ? <Image resizeMethod="resize" source={{ uri: get(index) }} style={{ width: 96, height: 66, borderRadius: 6 }} resizeMode="cover" />
               : <View style={{ width: 96, height: 66, borderRadius: 6, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: c.edgeInk, fontSize: 11 }}>{item.type.toUpperCase()}</Text></View>}
-            <Text style={{ color: c.edgeInk, fontSize: 11 }}>{index + 1}</Text>
+            <Text style={{ color: c.muted, fontSize: 11, fontVariant: ['tabular-nums'] }}>{index + 1}</Text>
           </Pressable>
         )} />
       {open !== null ? (

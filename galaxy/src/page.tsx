@@ -69,10 +69,14 @@ export function Page({ title, onBack, left, actions, large = true, children, foo
   const ref = (scrollRef ?? own) as RefObject<ScrollView>
   useScrollFocusedField(ref)
   const y = useRef(new Animated.Value(0)).current
-  const [scrolled, setScrolled] = useState(!large)
-  // 불러오는 동안 large={false}로 그린 뒤 큰 제목으로 바뀌면 작은 제목을 다시 숨긴다 (웹처럼 스크롤해야 보이게)
-  useEffect(() => { setScrolled(!large) }, [large])
-  const titleBottom = 50
+  // 큰 제목은 버튼 밑으로 들어가며 사라지고, 그만큼 머리 바탕과 작은 제목이 나타난다 (아이폰과 같음)
+  const fade = (from: number, to: number, a: number, b: number) => y.interpolate({ inputRange: [from, to], outputRange: [a, b], extrapolate: 'clamp' })
+  const barIn = large ? fade(4, 28, 0, 1) : 1
+  const smallIn = large ? fade(38, 54, 0, 1) : 1
+  const largeOut = fade(16, 44, 1, 0)
+  // 작은 제목은 양쪽 버튼 가운데 넓은 쪽만큼 비워 늘 화면 한가운데에 둔다
+  const [sides, setSides] = useState({ l: 44, r: 44 })
+  const sideW = Math.max(sides.l, sides.r) + 24
   useEffect(() => {
     const start = scroll?.saved.get(scroll.key) ?? 0
     if (start > 0) requestAnimationFrame(() => ref.current?.scrollTo({ y: start, animated: false }))
@@ -88,29 +92,30 @@ export function Page({ title, onBack, left, actions, large = true, children, foo
       <Animated.ScrollView ref={ref as never} keyboardShouldPersistTaps="handled"
         scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], {
-          useNativeDriver: false,
+          useNativeDriver: true,
           listener: (e: { nativeEvent: { contentOffset: { y: number } } }) => {
             const v = e.nativeEvent.contentOffset.y
             if (scroll) scroll.saved.set(scroll.key, v)
             onScrollY?.(v)
-            if (large) setScrolled(v > titleBottom)
           },
         })}
         contentContainerStyle={{ paddingTop: head, paddingHorizontal: 16, paddingBottom: 110 + insets.bottom }}>
-        {large ? <Text style={{ fontSize: 34, fontWeight: '700', letterSpacing: -0.7, color: c.ink, paddingTop: 4, paddingHorizontal: 2, paddingBottom: 10 }}>{title}</Text> : null}
+        {large ? <Animated.View style={{ opacity: largeOut }}><Text style={{ fontSize: 34, fontWeight: '700', letterSpacing: -0.7, color: c.ink, paddingTop: 4, paddingHorizontal: 2, paddingBottom: 10 }}>{title}</Text></Animated.View> : null}
         {children}
       </Animated.ScrollView>
       <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 6, paddingBottom: 8, paddingHorizontal: 16 }}>
-        {scrolled ? (
-          <Glass intensity={30} tint={c.dark ? 'dark' : 'light'} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.dark ? 'rgba(19,18,17,0.95)' : 'rgba(242,240,234,0.95)' }} />
-        ) : null}
-        <View pointerEvents="box-none" style={{ height: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <View style={{ flex: 1, flexDirection: 'row', gap: 8, justifyContent: 'flex-start' }}>
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: barIn }}>
+          <Glass intensity={30} tint={c.dark ? 'dark' : 'light'} style={{ flex: 1, backgroundColor: c.paper }} />
+        </Animated.View>
+        <View pointerEvents="box-none" style={{ height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Animated.View pointerEvents="none" style={{ position: 'absolute', left: sideW - 16, right: sideW - 16, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', opacity: smallIn }}>
+            <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '600', color: c.ink }}>{title}</Text>
+          </Animated.View>
+          <View onLayout={(e) => { const l = Math.round(e.nativeEvent.layout.width); setSides((s) => s.l === l ? s : { ...s, l }) }} style={{ flexDirection: 'row', gap: 8 }}>
             {onBack ? <GlassBtn icon="back" label="뒤로" back onPress={onBack} /> : null}
             {left}
           </View>
-          <Text numberOfLines={1} style={{ maxWidth: '50%', fontSize: 17, fontWeight: '600', color: c.ink, opacity: scrolled ? 1 : 0 }}>{title}</Text>
-          <View style={{ flex: 1, flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>{actions}</View>
+          <View onLayout={(e) => { const r = Math.round(e.nativeEvent.layout.width); setSides((s) => s.r === r ? s : { ...s, r }) }} style={{ flexDirection: 'row', gap: 8 }}>{actions}</View>
         </View>
       </View>
       {overlay}

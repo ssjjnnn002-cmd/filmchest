@@ -53,11 +53,11 @@ export function TagField({ tags, setTags }: { tags: string[]; setTags: (t: strin
       <h2>태그</h2>
       <div className="group">
         {tags.length > 0 && (
-          <div className="suggest" style={{ paddingTop: 12 }}>
+          <div className="suggest">
             {tags.map((t) => (
               <span key={t} className="chip-row active">
-                <span>#{t}</span>
-                <button type="button" className="chip-x" style={{ color: '#fff' }} aria-label={`${t} 빼기`} onClick={() => setTags(tags.filter((x) => x !== t))}>×</button>
+                <button type="button" onClick={() => setTags(tags.filter((x) => x !== t))}>#{t}</button>
+                <button type="button" className="chip-x" aria-label={`${t} 빼기`} onClick={() => setTags(tags.filter((x) => x !== t))}><Icon name="close" size={13} /></button>
               </span>
             ))}
           </div>
@@ -73,7 +73,7 @@ export function TagField({ tags, setTags }: { tags: string[]; setTags: (t: strin
             {hits.map((t) => (
               <span key={t} className="chip-row">
                 <button type="button" onClick={() => add(t)}>#{t}</button>
-                <button type="button" className="chip-x" aria-label={`${t} 추천 지우기`} onClick={() => { forgetSuggestion('tags', t); setRev((n) => n + 1) }}>×</button>
+                <button type="button" className="chip-x" aria-label={`${t} 추천 지우기`} onClick={() => { forgetSuggestion('tags', t); setRev((n) => n + 1) }}><Icon name="close" size={13} /></button>
               </span>
             ))}
           </div>
@@ -89,7 +89,7 @@ export function TagChips({ tags }: { tags?: string[] }) {
   if (!tags?.length) return null
   return (
     <div className="suggest" style={{ padding: '4px 0' }}>
-      {tags.map((t) => <span key={t} className="chip-row active" style={{ paddingRight: 12 }}>#{t}</span>)}
+      {tags.map((t) => <span key={t} className="chip-row active"><span>#{t}</span></span>)}
     </div>
   )
 }
@@ -229,7 +229,7 @@ export function OptionalDate({ label, value, onChange }: { label: string; value?
         ? <button type="button" className="plain-value" onClick={() => { const d = new Date(); d.setHours(12, 0, 0, 0); onChange(d.getTime()) }}>기록 안 함</button>
         : <span className="date-clear">
           <input type="date" className="input" aria-label={label} value={toInputDate(value)} onChange={(e) => onChange(e.target.value ? new Date(`${e.target.value}T12:00:00`).getTime() : undefined)} />
-          <button type="button" className="chip-x" aria-label={`${label} 지우기`} onClick={() => onChange(undefined)}>×</button>
+          <button type="button" className="chip-x" aria-label={`${label} 지우기`} onClick={() => onChange(undefined)}><Icon name="close" size={13} /></button>
         </span>}
     </div>
   )

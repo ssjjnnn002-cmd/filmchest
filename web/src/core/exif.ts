@@ -64,7 +64,7 @@ function binaryToBytes(s: string) {
 
 /** 촬영 정보가 든 앞부분의 끝 (그림 데이터가 시작하는 자리). 모양이 다르면 파일 끝.
  *  그림 데이터까지 글자로 바꾸면 갤럭시에선 사진 한 장에 몇 초씩 걸린다 */
-function headEnd(data: Uint8Array) {
+export function headEnd(data: Uint8Array) {
   let at = 2
   while (at + 4 <= data.length && data[at] === 0xff) {
     if (data[at + 1] === 0xda) return at + 2
@@ -74,27 +74,51 @@ function headEnd(data: Uint8Array) {
 }
 const headBinary = (data: Uint8Array) => bytesToBinary(data.subarray(0, headEnd(data)))
 
-/** 촬영 정보 칸을 표준대로 번호순으로 세운다. piexif는 촬영 정보·위치가 있는 자리를 맨 뒤에 적어서, 순서대로만 읽는 갤러리는 위치를 못 찾는다 */
-function sortTags(exif: string) {
-  const b = binaryToBytes(exif)
-  const T = 6 // "Exif\0\0" 다음부터가 기준 자리
-  const v = new DataView(b.buffer)
-  const sort = (at: number) => {
-    const n = v.getUint16(at)
-    const rows = Array.from({ length: n }, (_, i) => b.slice(at + 2 + i * 12, at + 14 + i * 12))
-    const tag = (r: Uint8Array) => (r[0] << 8) | r[1]
-    rows.sort((x, y) => tag(x) - tag(y)).forEach((r, i) => b.set(r, at + 2 + i * 12))
-    return rows.find((r) => tag(r) === 0x8769)
+const POINTERS = [0x8769, 0x8825, 0xa005] // 촬영 정보·위치·호환 칸이 있는 자리를 가리키는 태그
+const TYPE_BYTES: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8 }
+
+/** piexif가 만든 촬영 정보를 표준 모양으로 다시 짠다.
+ *  piexif는 촬영 정보·위치 칸 끝에 있어야 할 '다음 칸 주소'(4바이트 0)를 빠뜨리고, 태그 순서와 짝수 자리도 지키지 않는다.
+ *  그러면 엄격하게 읽는 갤러리는 끝 표시 자리의 엉뚱한 숫자를 주소로 알고 위치를 버릴 수 있다 */
+function standardExif(exif: string) {
+  const src = binaryToBytes(exif).subarray(6) // "Exif\0\0" 다음부터가 기준 자리
+  const v = new DataView(src.buffer, src.byteOffset, src.byteLength)
+  interface Row { tag: number; type: number; count: number; data: Uint8Array; sub?: Row[] }
+  const read = (at: number): Row[] => Array.from({ length: v.getUint16(at) }, (_, i) => {
+    const e = at + 2 + i * 12
+    const tag = v.getUint16(e), type = v.getUint16(e + 2), count = v.getUint32(e + 4)
+    const size = count * (TYPE_BYTES[type] ?? 1)
+    const from = size > 4 ? v.getUint32(e + 8) : e + 8
+    return { tag, type, count, data: src.slice(from, from + size), sub: POINTERS.includes(tag) ? read(v.getUint32(e + 8)) : undefined }
+  }).sort((x, y) => x.tag - y.tag)
+  const even = (n: number) => n + (n % 2)
+  const size = (rows: Row[]): number => 2 + rows.length * 12 + 4
+    + rows.reduce((n, r) => n + (r.sub ? size(r.sub) : r.data.length > 4 ? even(r.data.length) : 0), 0)
+  const root = read(v.getUint32(4))
+  const out = new Uint8Array(8 + size(root))
+  const o = new DataView(out.buffer)
+  out.set([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8])
+  /** 칸 하나를 at에 쓰고 그 뒤 빈 자리를 돌려준다. '다음 칸 주소'는 0으로 남는다 */
+  const write = (rows: Row[], at: number): number => {
+    o.setUint16(at, rows.length)
+    let free = at + 2 + rows.length * 12 + 4
+    rows.forEach((r, i) => {
+      const e = at + 2 + i * 12
+      o.setUint16(e, r.tag); o.setUint16(e + 2, r.type); o.setUint32(e + 4, r.count)
+      if (r.sub) { o.setUint32(e + 8, free); free = write(r.sub, free) }
+      else if (r.data.length > 4) { o.setUint32(e + 8, free); out.set(r.data, free); free += even(r.data.length) }
+      else out.set(r.data, e + 8)
+    })
+    return free
   }
-  const sub = sort(T + 8)
-  if (sub) sort(T + new DataView(sub.buffer).getUint32(8))
-  return bytesToBinary(b)
+  write(root, 8)
+  return 'Exif\0\0' + bytesToBinary(out)
 }
 
 /** 앞부분만 새 촬영 정보로 바꾸고 그림 데이터는 그대로 붙인다 */
 function insertExif(exif: string, data: Uint8Array) {
   const end = headEnd(data)
-  const head = binaryToBytes(piexif.insert(sortTags(exif), bytesToBinary(data.subarray(0, end))))
+  const head = binaryToBytes(piexif.insert(standardExif(exif), bytesToBinary(data.subarray(0, end))))
   const out = new Uint8Array(head.length + data.length - end)
   out.set(head)
   out.set(data.subarray(end), head.length)
@@ -130,12 +154,10 @@ export function parseExifDate(s?: string): number | undefined {
 }
 
 function toDMS(value: number): [number, number][] {
-  const v = Math.abs(value)
-  const d = Math.floor(v)
-  const mFloat = (v - d) * 60
-  const m = Math.floor(mFloat)
-  const sec = Math.round((mFloat - m) * 60 * 10000)
-  return [[d, 1], [m, 1], [sec, 10000]]
+  // 초부터 반올림해야 60초·60분이 나오지 않는다
+  const all = Math.round(Math.abs(value) * 3600 * 10000)
+  const minute = 60 * 10000, degree = 60 * minute
+  return [[Math.floor(all / degree), 1], [Math.floor((all % degree) / minute), 1], [all % minute, 10000]]
 }
 
 export const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8

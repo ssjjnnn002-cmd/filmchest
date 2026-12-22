@@ -6,7 +6,10 @@ import { APK_BUILT } from './apkBuild'
 const LATEST = 'https://filmchest.pages.dev'
 
 export async function checkUpdate(): Promise<{ newer: boolean; built?: number }> {
-  const res = await fetch(`${LATEST}/apk.json?t=${Date.now()}`)
+  // 인터넷이 약하면 오래 붙잡지 않고 알려 준다
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), 10_000)
+  const res = await fetch(`${LATEST}/apk.json?t=${Date.now()}`, { signal: stop.signal }).finally(() => clearTimeout(timer))
   if (!res.ok) throw new Error('업데이트 정보를 받지 못했어요')
   const { built } = (await res.json()) as { built: number }
   return { newer: built > APK_BUILT, built }

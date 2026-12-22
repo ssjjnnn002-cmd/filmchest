@@ -17,7 +17,7 @@ import { FilterRing } from '../ui/FilterRing'
 import { getPref } from '../platform'
 import { forgetSuggestion, hiddenSet, rememberSuggestion } from '../suggest'
 import { deleteCameraPhoto, saveCameraPhoto, useCameraPhoto, usePhotoIsCutout } from '../photoStore'
-import { Canister, Confirm, Icon, Sheet } from '../ui/common'
+import { Canister, Confirm, Icon, Sheet, StepRow } from '../ui/common'
 import { CustomFilmEdit } from './CustomFilmEdit'
 import { FilmPicker } from '../ui/FilmPicker'
 import { PhotoActions } from '../ui/PhotoActions'
@@ -105,7 +105,7 @@ export function PurchaseFields({ date, setDate, price, setPrice, seller, setSell
             {hits.map((name) => (
               <span key={name} className="chip-row">
                 <button type="button" onClick={() => setSeller(name)}>{name}</button>
-                <button type="button" className="chip-x" aria-label={`${name} 추천 지우기`} onClick={() => { forgetSuggestion('knownSellers', name); setRev((n) => n + 1) }}>×</button>
+                <button type="button" className="chip-x" aria-label={`${name} 추천 지우기`} onClick={() => { forgetSuggestion('knownSellers', name); setRev((n) => n + 1) }}><Icon name="close" size={13} /></button>
               </span>
             ))}
           </div>
@@ -204,7 +204,7 @@ export function GearBoard({ kind, layout, tag, search = '', grouped = false, fil
         {(grid || lens.brand) && <small className="lot-brand">{lens.brand || '\u00a0'}</small>}
         <b className={grid ? 'clamp-2 reserve-2' : 'truncate'}>{lens.model || '렌즈'}</b>
         {!grid && <span className="sub truncate">{lensSpec(lens) || lens.mount || '\u00a0'}</span>}
-        {grid && <span className="sub clamp-2 reserve-2">{lensSpec(lens) || '\u00a0'}</span>}
+        {grid && <span className="sub clamp-2 reserve-2" style={{ fontSize: 11 }}>{lensSpec(lens) || '\u00a0'}</span>}
         <TagLine tags={lens.tags} />
       </span>
     </button>
@@ -529,7 +529,7 @@ export function AccessoryLinkFields({ ids, setIds, bodyPrice }: { ids: string[];
           <div key={a.id} className="row static">
             <span className="grow"><span className="truncate">{a.name}</span><span className="sub">{kindOf(a)}</span></span>
             {a.price && <span className="value">{priceText(priceValue(a.price))}</span>}
-            <button type="button" className="chip-x" aria-label={`${a.name} 빼기`} onClick={() => toggle(a.id)}>×</button>
+            <button type="button" className="chip-x" aria-label={`${a.name} 빼기`} onClick={() => toggle(a.id)}><Icon name="close" size={13} /></button>
           </div>
         ))}
         <button type="button" className="row accent" onClick={() => setPicking(true)}><Icon name="plus" /> 액세서리 고르기</button>
@@ -621,17 +621,12 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
             </select>
           </div>}
           {/* 수량: 바로 적거나 −/+ 로 */}
-          <div className="toggle">
-            <label htmlFor="lot-count">수량</label>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button type="button" className="btn small" aria-label="수량 줄이기" onClick={() => setCount(Math.max(0, count - 1))}>−</button>
-              <input id="lot-count" className="input" inputMode="numeric" style={{ width: 56, textAlign: 'center', padding: '6px 4px' }} value={count}
-                onChange={(e) => setCount(Math.max(0, Math.min(99, Number(e.target.value.replace(/\D/g, '')) || 0)))} />
-              <button type="button" className="btn small" aria-label="수량 늘리기" onClick={() => setCount(Math.min(99, count + 1))}>+</button>
-            </span>
-          </div>
+          <StepRow label="수량" lowDone={count <= 0} highDone={count >= 99} onStep={(d) => setCount(Math.max(0, Math.min(99, count + d)))}>
+            <input aria-label="수량" className="input" inputMode="numeric" style={{ width: 56, textAlign: 'right', padding: '6px 0' }} value={count}
+              onChange={(e) => setCount(Math.max(0, Math.min(99, Number(e.target.value.replace(/\D/g, '')) || 0)))} />
+          </StepRow>
           <ShotsField id="lot-shots" format={format} value={shots ?? formatInfo[format].count} onChange={setShots} />
-          <div className="field"><label htmlFor="lot-low">부족 알림</label><input id="lot-low" className="input" inputMode="numeric" value={lowAt} onChange={(e) => setLowAt(Math.max(0, Math.min(20, Number(e.target.value.replace(/\D/g, '')) || 0)))} /></div>
+          <StepRow label={`부족 알림 ${lowAt}롤 이하`} lowDone={lowAt <= 0} highDone={lowAt >= 20} onStep={(d) => setLowAt(Math.max(0, Math.min(20, lowAt + d)))} />
           <div className="field">
             <label htmlFor="lot-keep">보관</label>
             <select id="lot-keep" className="input" value={storage} onChange={(e) => setStorage(e.target.value as FilmStorage)}>

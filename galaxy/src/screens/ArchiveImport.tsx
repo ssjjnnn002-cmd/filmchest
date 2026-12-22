@@ -9,10 +9,10 @@ import type { GeoPoint, Roll } from '../core/types'
 import { uid } from '../core/types'
 import { allFilms, filmDisplayName, filmFromText } from '../core/films'
 import { nameHints } from '../core/nameHints'
-import { isZipFile, previewZip, reversedSet } from '../core/zip'
+import { isZipFile, reversedSet } from '../core/zip'
 import { Btn, DateInput, Empty, EmptyText, Field, Footnote, Group, Progress, Row, RowText, Section, Select, Sub, Toggle } from '../kit'
 import { FullModal, Sheet, SheetBtn } from '../overlay'
-import { readBytes } from '../files'
+import { peekZip } from '../unzip'
 import { pickFiles, pickFolder, type PickedFile } from '../pick'
 import { importScans, readFiles } from '../scan'
 import { useTheme } from '../theme'
@@ -63,7 +63,7 @@ export function ArchiveImport({ onClose, presetFile, presetFiles, stepLabel, onS
     const file = presetFile ?? files.find((f) => isZipFile({ name: f.name, type: f.mimeType }))
     if (!file) { setThumbs([]); return }
     let cancel = false
-    readBytes(file.uri).then((data) => previewZip(data)).then(({ paths, thumbs: next }) => {
+    peekZip(file.uri).then(({ paths, thumbs: next }) => {
       if (cancel) return
       setThumbs(next)
       const folders = [...new Set(paths.map((p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')).filter(Boolean))]

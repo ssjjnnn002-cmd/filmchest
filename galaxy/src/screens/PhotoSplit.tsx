@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Image, Pressable, View, useWindowDimensions } from 'react-native'
 import { Text } from '../text'
-import { Btn, Chip, Chips, Footnote, Group, Section } from '../kit'
+import { Btn, Chip, Chips, Footnote, Group, Section, StepRow } from '../kit'
 import { Sheet, SheetBtn } from '../overlay'
 import type { PickedFile } from '../pick'
 import { useTheme } from '../theme'
@@ -45,13 +45,7 @@ function PhotoSplit({ photos, onCancel, onDone }: { photos: PickedFile[]; onCanc
       right={<SheetBtn label="다음" accent disabled={sets.every((s) => !s.length)} onPress={() => onDone(sets.filter((s) => s.length))} />}>
       <Section>
         <Group>
-          <View style={{ minHeight: 52, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 17, color: c.ink }}>롤 수 · {count}롤</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Btn label="−" size="small" disabled={count <= 1} onPress={() => spread(count - 1)} />
-              <Btn label="+" size="small" disabled={count >= Math.min(photos.length, 20)} onPress={() => spread(count + 1)} />
-            </View>
-          </View>
+          <StepRow label={`롤 수 · ${count}롤`} lowDone={count <= 1} highDone={count >= Math.min(photos.length, 20)} onStep={(d) => spread(count + d)} />
         </Group>
         {count > 1 ? (
           <>

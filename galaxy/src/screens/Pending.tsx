@@ -24,7 +24,7 @@ const scanTypes = ['application/zip', 'application/x-zip-compressed', 'applicati
 export function Pending() {
   const c = useTheme()
   const nav = useNav()
-  const rolls = useLiveQuery(async () => (await db.rolls.where('status').anyOf(['finished', 'atLab']).reverse().sortBy('loadedAt')).filter(kept), []) ?? []
+  const rolls = useLiveQuery(() => (db.rolls.where('status').anyOf(['finished', 'atLab']).reverse().sortBySync('loadedAt')).filter(kept), []) ?? []
   const [dropOff, setDropOff] = useState<Roll>()
   const archiveChoice = useArchiveChoice()
   const [clearQueue, setClearQueue] = useState(false)
@@ -74,8 +74,8 @@ export function Pending() {
             {g.rolls.map((r) => (
               // 옆에 두면 이름이 잘려서 버튼은 아래에 넓게 (아이폰·웹과 같음)
               <Row key={r.id} static>
-                <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
-                  <Pressable onPress={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /></Pressable>
+                <View style={{ flex: 1, minWidth: 0, gap: 19, paddingTop: 2 }}>
+                  <Pressable onPress={() => nav.push({ type: 'roll', id: r.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><RollRow roll={r} /><Icon name="chev" size={18} color={c.faint} /></Pressable>
                   <ScanButton rollId={r.id} label="불러오기" wide />
                 </View>
               </Row>
@@ -90,8 +90,8 @@ export function Pending() {
             {finished.map((r) => (
               // 옆에 두면 이름이 잘려서 버튼은 아래에 넓게 (아이폰·웹과 같음)
               <Row key={r.id} static>
-                <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
-                  <Pressable onPress={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /></Pressable>
+                <View style={{ flex: 1, minWidth: 0, gap: 19, paddingTop: 2 }}>
+                  <Pressable onPress={() => nav.push({ type: 'roll', id: r.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><RollRow roll={r} /><Icon name="chev" size={18} color={c.faint} /></Pressable>
                   <Btn label="현상 방법 고르기" kind="soft" size="small" block onPress={() => setDropOff(r)} />
                 </View>
               </Row>

@@ -2,14 +2,14 @@
   "expo": {
     "name": "필름함",
     "slug": "filmchest",
-    "version": "1.6.2",
+    "version": "1.6.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "filmchest",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "app.vercel.filmchest",
-      "versionCode": 22,
+      "versionCode": 23,
       "adaptiveIcon": {
         "backgroundColor": "#141414",
         "foregroundImage": "./assets/android-icon-foreground.png",
