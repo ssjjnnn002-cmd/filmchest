@@ -19,6 +19,7 @@ import { uid } from './core/types'
 import { Intro } from './ui/Intro'
 import { MoveNotice } from './ui/MoveNotice'
 import { Welcome } from './ui/Welcome'
+import { WhatsNewOnce } from './ui/WhatsNew'
 import { driveAvailable, driveConnected, keptAccount } from './core/drive'
 import { isOldSite } from './core/move'
 import { getPref, inClaudeHost } from './platform'
@@ -360,6 +361,7 @@ export function App() {
       <WorkBanner />
       {intro && <Intro onDone={() => setIntro(false)} />}
       {!intro && (welcome ? <Welcome onDone={() => setWelcome(false)} /> : <MoveNotice />)}
+      {!intro && !welcome && !isOldSite && !importReq && !incoming && !incomingPhotos && !activeZip && <WhatsNewOnce />}
     </NavContext.Provider>
   )
 }

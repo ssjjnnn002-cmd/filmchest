@@ -5,6 +5,7 @@ import { db, wipeLocal, deleteRoll, purgeCamera, purgeOldCameras, purgeOldRolls,
 import { backupFileName, exportAll, exportWithPhotos, importBackupFile, photoBackupFileName } from '../core/backup'
 import { isOldSite } from '../core/move'
 import { lastBackupAt, markFileBackup } from '../core/backupNudge'
+import { WhatsNew } from '../ui/WhatsNew'
 import { useBackupRefresh } from '../ui/BackupNudge'
 import { MoveGuide } from '../ui/MoveNotice'
 import { Welcome } from '../ui/Welcome'
@@ -34,6 +35,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
   const [usage, setUsage] = useState<{ used: number; quota: number }>()
   const [confirm, setConfirm] = useState(false)
   const [privacy, setPrivacy] = useState(false)
+  const [news, setNews] = useState(false)
   const [note, setNote] = useState<string>()
   const [cloud, setCloud] = useState(false)
   const [backupOpen, setBackupOpen] = useState(openBackup)
@@ -122,6 +124,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
         <h2>정보</h2>
         <div className="group">
           <button className="row" onClick={() => setPrivacy(true)}><span className="grow">개인정보 처리방침</span><Icon name="chev" size={18} /></button>
+          <button className="row" onClick={() => setNews(true)}><span className="grow">새로워진 점</span><Icon name="chev" size={18} /></button>
           {/* 개발자 모드는 숨겨 둔다: 앱 버전을 5초 누르면 나타난다. 켜져 있으면 끌 때까지 늘 보인다 */}
           <div className="row static" style={{ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }} onContextMenu={(e) => e.preventDefault()}
             onPointerDown={() => { window.clearTimeout(devPress.current); devPress.current = window.setTimeout(() => { tick(15); setShowDev(true) }, 5000) }}
@@ -144,6 +147,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
         <button className="row" style={{ color: '#c0392b' }} onClick={() => setConfirm(true)}>모든 기록 지우기</button>
       </div>
 
+      {news && <WhatsNew onClose={() => setNews(false)} />}
       {privacy && (
         <Sheet title="개인정보 처리방침" onClose={() => setPrivacy(false)}>
           <PrivacyPolicy />

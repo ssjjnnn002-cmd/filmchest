@@ -1,6 +1,7 @@
 // 웹 App.tsx와 같은 뼈대: 탭 4개, 탭마다 쌓이는 화면, 필름 장착·스캔 가져오기·zip 대기열.
 import { importAll, restoredBackupUri, startLocalAutoBackup } from './backup'
 import { Welcome } from './Welcome'
+import { WhatsNewOnce } from './WhatsNew'
 import { getPref } from './store'
 import { driveConnected, keptAccount, onSignedOut } from './drive'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -340,6 +341,7 @@ export function App() {
       <PickStatus />
       {intro && <Intro onDone={() => setIntro(false)} />}
       {!intro && welcome ? <Welcome onDone={() => setWelcome(false)} /> : null}
+      {!intro && !welcome && !importReq && !incoming && !incomingPhotos && !activeZip ? <WhatsNewOnce /> : null}
     </NavContext.Provider>
   )
 }

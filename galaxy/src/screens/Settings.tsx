@@ -19,6 +19,7 @@ import { formatDate, formatDateTime } from '../core/types'
 import { withWork } from '../core/work'
 import { bytesText } from '../core/display'
 import { sections } from '../core/privacyText'
+import { WhatsNew } from '../WhatsNew'
 import { APP_VERSION } from '../core/version'
 import { VersionAndDevRows } from '../DevMode'
 import { isSampleMode } from '../store'
@@ -41,6 +42,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
   const [usage, setUsage] = useState<{ used: number; quota: number }>()
   const [confirm, setConfirm] = useState(false)
   const [privacy, setPrivacy] = useState(false)
+  const [news, setNews] = useState(false)
   const [note, setNote] = useState<string>()
   const [cloud, setCloud] = useState(false)
   const [backupOpen, setBackupOpen] = useState(openBackup)
@@ -69,6 +71,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
 
   const dialogs = (
     <>
+      {news ? <WhatsNew onClose={() => setNews(false)} /> : null}
       {privacy ? (
         <Sheet title="개인정보 처리방침" onClose={() => setPrivacy(false)}>
           <View style={{ gap: 18 }}>
@@ -235,6 +238,7 @@ export function Settings({ onClose, openBackup = false }: { onClose: () => void;
         <Section title="정보" foot="앱 버전은 아이폰, 갤럭시, 웹이 같습니다.">
           <Group>
             <Row chev onPress={() => setPrivacy(true)}>개인정보 처리방침</Row>
+            <Row chev onPress={() => setNews(true)}>새로워진 점</Row>
             <VersionAndDevRows version={APP_VERSION} onSwitched={onClose} />
             <Row chev value={update} onPress={() => { void withWork(async () => {
               try {

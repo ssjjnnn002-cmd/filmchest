@@ -119,6 +119,7 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink("개인정보 처리방침") { PrivacyPolicyView() }
+                    NavigationLink("새로워진 점") { WhatsNewView() }
                     // 개발자 모드는 숨겨 둔다: 앱 버전을 5초 누르면 나타난다. 켜져 있으면 끌 때까지 늘 보인다
                     LabeledContent("앱 버전", value: Self.appVersion)
                         .contentShape(Rectangle())

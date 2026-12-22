@@ -13,6 +13,8 @@ struct RootView: View {
     @State private var showIntro = !RootView.introDone
     @State private var showWelcome = false
     @AppStorage("filmscan.welcomeSeen") private var welcomeSeen = false
+    @AppStorage("filmscan.notesSeen") private var notesSeen = ""
+    @State private var news: [ReleaseNote] = []
     /// 기록이 바뀌면 잠깐 기다렸다가 드라이브·폴더에 올린다 (연달아 고칠 땐 한 번만)
     @State private var syncTask: Task<Void, Never>?
     /// 앱을 보고 있는 동안 다른 기기(웹·갤럭시)에서 고친 기록을 가끔 받아 온다
@@ -51,6 +53,18 @@ struct RootView: View {
         guard !moved.isEmpty else { return }
         for r in rolls { if let id = moved[r.id] { r.albumIdentifier = id } }
         try? context.save()
+    }
+
+    private var importing: Bool {
+        router.importRequest != nil || router.incoming != nil || router.incomingPhotos != nil || router.fetching != nil
+    }
+
+    /// 업데이트 뒤 처음 열 때 한 번: 새로워진 점 (가져오기로 열렸으면 다음에)
+    private func showNews() {
+        guard !importing, let latest = ReleaseNote.all.first?.id else { return }
+        let cameras = (try? context.fetchCount(FetchDescriptor<CameraItem>())) ?? 0
+        news = ReleaseNote.unseen(since: notesSeen, hasRecords: cameras + rolls.count > 0)
+        notesSeen = latest
     }
 
     var body: some View {
@@ -163,6 +177,9 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in syncNow(delay: 1.5) }
         .sheet(isPresented: $showWelcome) { WelcomeView() }
+        .sheet(isPresented: Binding(get: { !news.isEmpty }, set: { if !$0 { news = [] } })) { WhatsNewSheet(notes: news) }
+        // 안내가 떠 있을 때 공유로 파일이 들어오면 가져오기가 먼저다
+        .onChange(of: importing) { _, on in if on { news = [] } }
         // 로그아웃하면 시작 화면으로 (기록은 기기에 남아 있다)
         .onReceive(NotificationCenter.default.publisher(for: DriveSync.signedOut)) { _ in showWelcome = true }
         .onReceive(pullTimer) { _ in if scenePhase == .active { DriveSync.onActive(context) } }
@@ -178,7 +195,7 @@ struct RootView: View {
                     showIntro = false
                     RootView.introDone = true
                     // 처음 켤 때 한 번: 구글로 시작하기 (이미 연결했으면 묻지 않는다)
-                    if !GoogleAuth.isConnected && (!welcomeSeen || DriveSync.keptAccount != nil) { showWelcome = true }
+                    if !GoogleAuth.isConnected && (!welcomeSeen || DriveSync.keptAccount != nil) { showWelcome = true } else { showNews() }
                 }
                     .transition(.opacity)
             }

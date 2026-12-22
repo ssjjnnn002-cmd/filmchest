@@ -4,6 +4,8 @@
 # 서명 키: ~/tools/filmchest.keystore (비밀번호 ~/tools/filmchest-keystore-password.txt). 잃어버리면 기존 앱 위에 업데이트 설치가 안 된다.
 set -e
 cd "$(dirname "$0")/.."
+# 버전을 올리지 않았으면 여기서 멈춘다
+node scripts/check-version.mjs galaxy
 export JAVA_HOME=$(ls -d ~/tools/jdk-17*)/Contents/Home
 export ANDROID_HOME=~/tools/android-sdk
 BT=$ANDROID_HOME/build-tools/36.0.0

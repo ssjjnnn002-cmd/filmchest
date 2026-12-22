@@ -10,7 +10,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const from = join(root, 'web/src/core'), to = join(root, 'galaxy/src/core')
 mkdirSync(to, { recursive: true })
 // 브라우저 기능을 쓰지 않는 파일만 (그 밖의 파일은 갤럭시 쪽에서 같은 동작으로 따로 맞춘다)
-const files = ['features', 'filmData', 'films', 'cameras', 'cameraData', 'lenses', 'lensData', 'timeline', 'profiles', 'exif', 'meter', 'frameCaption', 'framePrint', 'driveApi', 'backupMerge', 'syncMerge', 'gearGroup', 'backupNudge', 'filmStock', 'stats', 'filterLook', 'searchAlias', 'nameHints', 'rangeEdit', 'rollMatch', 'stableId', 'gearStats', 'sampleData']
+const files = ['features', 'filmData', 'films', 'cameras', 'cameraData', 'lenses', 'lensData', 'timeline', 'profiles', 'exif', 'meter', 'frameCaption', 'framePrint', 'driveApi', 'backupMerge', 'syncMerge', 'gearGroup', 'backupNudge', 'filmStock', 'stats', 'filterLook', 'searchAlias', 'nameHints', 'rangeEdit', 'rollMatch', 'stableId', 'gearStats', 'sampleData', 'releaseNotes']
 for (const f of files) {
   // 설정 값(getPref/setPref)은 갤럭시에선 store에 있다
   const src = readFileSync(join(from, `${f}.ts`), 'utf8').replace("import { getPref, setPref } from '../platform'", "import { getPref, setPref } from '../store'")
@@ -173,5 +173,11 @@ export async function previewZip(file: Uint8Array, limit?: number): Promise<{ pa
   src = src.slice(0, cut).trimEnd() + '\n'
   writeFileSync(join(to, 'zip.ts'), `// 자동 복사: web/src/core/zip.ts (사진은 임시 폴더의 파일 경로로). 여기서 고치지 말 것.\nimport { clearFolder, writeBytes } from '../files'\n${src}`)
   files.push('zip')
+}
+// 새로워진 점: 세 앱이 같은 글을 쓴다 (아이폰은 앱 안 자료로)
+{
+  const notes = readFileSync(join(from, 'releaseNotes.json'), 'utf8')
+  writeFileSync(join(to, 'releaseNotes.json'), notes)
+  writeFileSync(join(root, 'App/FilmScan/Resources/release-notes.json'), notes)
 }
 console.log('갤럭시 core 복사 완료:', files.join(', '))
