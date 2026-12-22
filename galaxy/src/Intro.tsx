@@ -26,7 +26,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       if (ended) return
       ended = true
       if (hold) clearTimeout(hold)
-      Animated.timing(fade, { toValue: 0, duration: 400, easing: Easing.in(Easing.ease), useNativeDriver: true }).start(() => done.current())
+      Animated.timing(fade, { toValue: 0, duration: 250, easing: Easing.in(Easing.ease), useNativeDriver: true }).start(() => done.current())
     }
     finishRef.current = finish
     const draw = (v: Animated.Value, duration: number, delay: number, easing = Easing.bezier(0.65, 0, 0.35, 1)) =>
@@ -35,16 +35,16 @@ export function Intro({ onDone }: { onDone: () => void }) {
       if (ended) return
       if (reduce) {
         for (const v of [can, cap, leader, ...holes]) v.setValue(1)
-        hold = setTimeout(finish, 700)
+        hold = setTimeout(finish, 400)
         return
       }
       Animated.parallel([
-        draw(can, 750, 100),
-        draw(cap, 400, 550),
-        draw(leader, 600, 750, Easing.bezier(0.45, 0.05, 0.2, 1)),
-        ...holes.map((v, i) => Animated.timing(v, { toValue: 1, duration: 280, delay: 1050 + i * 90, easing: Easing.out(Easing.back(2)), useNativeDriver: false })),
+        draw(can, 420, 50),
+        draw(cap, 220, 300),
+        draw(leader, 340, 420, Easing.bezier(0.45, 0.05, 0.2, 1)),
+        ...holes.map((v, i) => Animated.timing(v, { toValue: 1, duration: 160, delay: 580 + i * 50, easing: Easing.out(Easing.back(2)), useNativeDriver: false })),
       ]).start()
-      hold = setTimeout(finish, 2200)
+      hold = setTimeout(finish, 950)
     }
     AccessibilityInfo.isReduceMotionEnabled().then(start).catch(() => start(false))
     return () => { ended = true; finishRef.current = () => {}; if (hold) clearTimeout(hold) }

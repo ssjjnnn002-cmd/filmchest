@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native'
 import { useNav } from '../App'
 import { RollRow } from '../RollRow'
 import { Text } from '../text'
-import { db, kept } from '../data'
+import { db, kept, frameCounts } from '../data'
 import { getPref, setPref, useLiveQuery } from '../store'
 import { fmtDay, rollFilmName } from '../core/display'
 import { filmById } from '../core/films'
@@ -26,7 +26,7 @@ export function Stats({ onClose }: { onClose: () => void }) {
   const lenses = useLiveQuery(() => db.lenses.toArray(), []) ?? []
   const accessories = useLiveQuery(() => db.filters.toArray(), []) ?? []
   const lots = useLiveQuery(() => db.filmLots.toArray(), []) ?? []
-  const frames = useLiveQuery(() => db.frames.toArray(), []) ?? []
+  const frames = useLiveQuery(frameCounts, [])
   const [period, setPeriodState] = useState<StatsPeriod>(getPref('statsPeriod', 'months12') as StatsPeriod)
   const setPeriod = (p: StatsPeriod) => { setPeriodState(p); setPref('statsPeriod', p); setSelected(undefined) }
   const [selected, setSelected] = useState<string>()
@@ -48,7 +48,7 @@ export function Stats({ onClose }: { onClose: () => void }) {
   const rolls = all.filter((r) => { const d = rollStartOf(r); return d >= range[0] && d <= range[1] })
   const unit = bucketUnit(period, range)
   const bars = buckets(rolls, range, unit)
-  const framesOf = (list: Roll[]) => { const ids = new Set(list.map((r) => r.id)); return Math.max(list.reduce((n, r) => n + (r.frameCount ?? 0), 0), frames.filter((f) => ids.has(f.rollId)).length) }
+  const framesOf = (list: Roll[]) => { const ids = new Set(list.map((r) => r.id)); return Math.max(list.reduce((n, r) => n + (r.frameCount ?? 0), 0), [...ids].reduce((n, id) => n + (frames?.get(id) ?? 0), 0)) }
   const photos = framesOf(rolls)
   const days = new Set(rolls.flatMap((r) => r.days.map((d) => new Date(d.startedAt).toDateString()))).size
   const split = colorSplit(rolls)
@@ -142,7 +142,7 @@ export function Stats({ onClose }: { onClose: () => void }) {
           {lensCounts.length > 0 ? <Section title="렌즈"><Group><Donut slices={fold(lensCounts)} center={String(lensCounts.length)} centerLabel="개" valueText={(v) => `${v}롤`} /></Group></Section> : null}
           <Cloud title="자주 간 장소" unit="롤" items={topCounts(rolls.flatMap((r) => r.locations.map((l) => l.name || undefined)), 14)} />
           <Cloud title="필터" unit="컷" items={topCounts(rolls.flatMap((r) => (r.meterShots ?? []).flatMap((s) => s.filters ?? [])), 14)} />
-          <Cloud title="현상소" unit="롤" items={topCounts(rolls.map((r) => r.lab || undefined), 14)} />
+          <Cloud title="현상" unit="롤" items={topCounts(rolls.map((r) => r.lab || undefined), 14)} />
           <Section title="걸린 시간 · 기록">
             <Group>
               {info('한 롤 다 찍는 데', avgDaysText(rolls.map((r) => (r.finishedAt ? r.finishedAt - r.loadedAt : 0))))}
@@ -443,12 +443,12 @@ function PerRoll({ rows }: { rows: { name: string; cost: number; rolls: number }
 export function StatsPreview() {
   const c = useTheme()
   const all = (useLiveQuery(() => db.rolls.toArray(), []) ?? []).filter(kept)
-  const frames = useLiveQuery(() => db.frames.toArray(), []) ?? []
+  const frames = useLiveQuery(frameCounts, [])
   const range = periodRange('months12', undefined, new Date())
   const rolls = all.filter((r) => { const d = rollStartOf(r); return d >= range[0] && d <= range[1] })
   const bars = buckets(rolls, range, 'month')
   const ids = new Set(rolls.map((r) => r.id))
-  const photos = Math.max(rolls.reduce((n, r) => n + (r.frameCount ?? 0), 0), frames.filter((f) => ids.has(f.rollId)).length)
+  const photos = Math.max(rolls.reduce((n, r) => n + (r.frameCount ?? 0), 0), [...ids].reduce((n, id) => n + (frames?.get(id) ?? 0), 0))
   const top = topCounts(rolls.map((r) => r.filmId), 1)[0]
   const topRoll = top && rolls.find((r) => r.filmId === top[0])
   const film = top ? filmById(top[0]) : undefined

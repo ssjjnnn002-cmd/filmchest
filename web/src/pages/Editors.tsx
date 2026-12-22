@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import type { Frame, GeoPoint, Lens, LocationSegment, Roll, ShootingDay } from '../core/types'
 import { buildTimeline } from '../core/timeline'
 import { resolvedDays, setDays, setPlace, span } from '../core/rangeEdit'
-import { formatInfo, uid } from '../core/types'
+import { formatInfo, isSelfDev, rollShots, SELF_DEV, shotChoices, uid, type FilmFormat } from '../core/types'
 import { Confirm, Icon, Sheet, rollCameraFormat, sortedLocations, toInputDate, toInputDateTime } from '../ui/common'
 import { currentPlace, locationAvailable, parseCoordinates, placeSearchAvailable, searchPlaces, type Place, weatherAt } from '../platform'
 import { forgetSuggestion, hiddenSet, rememberSuggestion } from '../suggest'
 import { features } from '../core/features'
 
-const frameMax = (format: keyof typeof formatInfo = '135') => formatInfo[format].count + 4
 
 function Stepper({ value, onChange, min = 1, max, label }: { value: number; onChange: (n: number) => void; min?: number; max: number; label: string }) {
   return (
@@ -126,7 +125,7 @@ function useRollFrames(roll: Roll) {
   const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
   const frames = useLiveQuery(() => db.frames.where('rollId').equals(roll.id).toArray(), [roll.id]) ?? []
   const scanned = Math.max(0, ...frames.map((f) => f.index))
-  const count = Math.max(1, roll.frameCount ?? (scanned > 0 ? scanned : formatInfo[rollCameraFormat(camera, roll)].count))
+  const count = Math.max(1, roll.frameCount ?? (scanned > 0 ? scanned : rollShots(roll, rollCameraFormat(camera, roll))))
   const timeline = useMemo(() => buildTimeline(roll, count), [roll, count])
   return { count, timeline, frames, date: (n: number) => timeline[n - 1]?.date }
 }
@@ -272,27 +271,35 @@ export function PlaceEdit({ roll, segment, onClose }: { roll: Roll; segment?: Lo
 export function recentLabs(rolls: { lab?: string; deletedAt?: number }[]) {
   const hidden = hiddenSet('labs')
   return Object.entries(rolls.reduce<Record<string, number>>((m, r) => {
-    if (r.lab && !r.deletedAt && !hidden.has(r.lab.toLowerCase())) m[r.lab] = (m[r.lab] ?? 0) + 1
+    if (r.lab && !isSelfDev(r) && !r.deletedAt && !hidden.has(r.lab.toLowerCase())) m[r.lab] = (m[r.lab] ?? 0) + 1
     return m
   }, {})).sort((a, b) => b[1] - a[1]).map(([l]) => l)
 }
 
 export function rememberLab(raw: string) {
-  rememberSuggestion('labs', raw)
+  if (raw.trim() !== SELF_DEV) rememberSuggestion('labs', raw)
 }
 
-/** 직접 입력하거나, 예전에 적은 현상소를 고른다. */
+/** 현상소에 맡겼는지 직접 현상했는지 고른다. 현상소는 직접 입력하거나 예전에 적은 곳을 고른다. */
 export function LabField({ value, onChange, id = 'lab-name' }: { value: string; onChange: (v: string) => void; id?: string }) {
   const rolls = useLiveQuery(() => db.rolls.toArray(), []) ?? []
   const [rev, setRev] = useState(0)
   const labs = useMemo(() => { void rev; return recentLabs(rolls) }, [rolls, rev])
+  const self = value === SELF_DEV
+  // 자가현상으로 바꿨다 돌아오면 적던 현상소 이름을 되살린다
+  const typed = useRef(self ? '' : value)
+  const choose = (on: boolean) => { if (on === self) return; if (on) typed.current = value; onChange(on ? SELF_DEV : typed.current) }
   return (
     <>
-      <div className="field">
+      <div className="segmented-cell"><div className="segmented slide" role="group" aria-label="현상 방법" style={{ '--i': self ? 1 : 0, '--n': 2 } as CSSProperties}>
+        <button type="button" className={self ? '' : 'on'} aria-pressed={!self} onClick={() => choose(false)}>현상소</button>
+        <button type="button" className={self ? 'on' : ''} aria-pressed={self} onClick={() => choose(true)}>{SELF_DEV}</button>
+      </div></div>
+      {!self && <div className="field">
         <label htmlFor={id}>현상소</label>
         <input id={id} className="input" value={value} placeholder="현상소 이름" onChange={(e) => onChange(e.target.value)} />
-      </div>
-      {labs.length > 0 && (
+      </div>}
+      {!self && labs.length > 0 && (
         <div className="suggest">
           {labs.map((l) => (
             <span key={l} className={`chip-row ${l === value ? 'active' : ''}`}>
@@ -300,6 +307,28 @@ export function LabField({ value, onChange, id = 'lab-name' }: { value: string; 
               <button type="button" className="chip-x" aria-label={`${l} 추천 지우기`} onClick={() => { forgetSuggestion('labs', l); setRev((n) => n + 1) }}>×</button>
             </span>
           ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** 필름이 몇 장짜리인지: 바로 적거나 자주 쓰는 장수를 고른다 */
+export function ShotsField({ format, value, onChange, id = 'film-shots' }: { format: FilmFormat; value: number; onChange: (n: number) => void; id?: string }) {
+  const picks = shotChoices(format)
+  return (
+    <>
+      <div className="toggle">
+        <label htmlFor={id}>장수</label>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <input id={id} className="input" inputMode="numeric" style={{ width: 64, textAlign: 'right' }} value={value || ''} placeholder={String(formatInfo[format].count)}
+            onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, '').slice(0, 3)) || 0)} />
+          <span>장</span>
+        </span>
+      </div>
+      {picks.length > 0 && (
+        <div className="suggest">
+          {picks.map((n) => <button key={n} type="button" className={`chip ${n === value ? 'active' : ''}`} onClick={() => onChange(n)}>{n}장</button>)}
         </div>
       )}
     </>
@@ -326,17 +355,17 @@ export function LabDropOff({ roll, onClose }: { roll: Roll; onClose: (ended?: bo
   }
 
   return (
-    <Sheet page title="현상소 고르기" onClose={close} left={<button className="btn" onClick={close}>취소</button>} right={<button className="btn ghost" onClick={save}><b>저장</b></button>}>
+    <Sheet page title="현상 방법 고르기" onClose={close} left={<button className="btn" onClick={close}>취소</button>} right={<button className="btn ghost" onClick={save}><b>저장</b></button>}>
       <div className="section">
-        <h2>현상소</h2>
+        <h2>현상</h2>
         <div className="group">
           <LabField value={lab} onChange={setLab} />
-          {features.nearbyLabs && <button className="row accent" onClick={() => setNearby(true)}><Icon name="pin" /> 가까운 현상소 찾기</button>}
+          {features.nearbyLabs && lab !== SELF_DEV && <button className="row accent" onClick={() => setNearby(true)}><Icon name="pin" /> 가까운 현상소 찾기</button>}
         </div>
       </div>
       {nearby && <NearbyLabs onPick={(name) => { setLab(name); setNearby(false) }} onClose={() => setNearby(false)} />}
       <div className="section"><div className="group"><div className="field">
-        <label htmlFor="lab-date">맡긴 날</label>
+        <label htmlFor="lab-date">{lab === SELF_DEV ? '현상한 날' : '맡긴 날'}</label>
         <input id="lab-date" type="date" className="input" value={toInputDate(date)}
           onChange={(e) => e.target.value && setDate(new Date(`${e.target.value}T12:00:00`).getTime())} />
       </div></div></div>
@@ -385,7 +414,7 @@ export function LensChangeEdit({ roll, mount, brand, change, onClose }: {
       right={<button className="btn ghost" disabled={!ready} onClick={save}><b>저장</b></button>}>
       {!isFirst && (
         <div className="section"><div className="group">
-          <Stepper label="바꾼 컷" value={Math.max(2, frame)} onChange={setFrame} min={2} max={frameMax(rollCameraFormat(camera, roll))} />
+          <Stepper label="바꾼 컷" value={Math.max(2, frame)} onChange={setFrame} min={2} max={rollShots(roll, rollCameraFormat(camera, roll)) + 4} />
         </div></div>
       )}
       <div className="section">

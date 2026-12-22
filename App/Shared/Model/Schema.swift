@@ -243,6 +243,8 @@ final class RollItem {
     var labName: String?
     /// 장착한 필름의 유통기한 (빈티지 필름이면 얼마나 지났는지 보려고). 재고에서 장착하면 그 재고 값
     var filmExpiresAt: Date?
+    /// 몇 장짜리 필름인지 (24·36…). 없으면 규격 기본값
+    var exposures: Int?
     var droppedOffAt: Date?
     var scannerName: String?
     var importedAt: Date?
@@ -729,6 +731,52 @@ extension FilmFormat {
         default: nominalFrameCount
         }
     }
+
+    /// 장수 고르기 추천 (규격에 따라 나오는 장수가 하나면 없음, 웹 shotChoices와 같음)
+    var shotChoices: [Int] {
+        switch self {
+        case .f135: [12, 24, 27, 36]
+        case .halfFrame: [24, 48, 54, 72]
+        case .f110: [12, 24]
+        default: []
+        }
+    }
+}
+
+/// 자가현상은 현상소 칸에 이 이름으로 적는다 (다른 기기·통계·검색·사진 정보에서도 그대로 보이게, 웹 SELF_DEV와 같음)
+enum SelfDev {
+    static let name = "자가현상"
+}
+
+extension RollItem {
+    var isSelfDev: Bool { labName == SelfDev.name }
+    /// 이 롤이 몇 장짜리인지: 적어 둔 장수, 없으면 규격 기본값
+    var shotCapacity: Int { exposures.flatMap { $0 > 0 ? $0 : nil } ?? format.framesPerRoll }
+}
+
+extension FilmLotItem {
+    /// 이 재고를 이 규격 카메라에 넣으면 몇 장 나오는지 (35mm 36장 → 하프 카메라는 72장)
+    func shots(in target: FilmFormat) -> Int {
+        guard let n = exposures, n > 0 else { return target.framesPerRoll }
+        if format == target { return n }
+        if format == .f135, target == .halfFrame { return n * 2 }
+        if format == .halfFrame, target == .f135 { return Int((Double(n) / 2).rounded()) }
+        return target.framesPerRoll
+    }
+
+    /// 장착할 때 뺄 재고: 포맷이 맞는 것, 고른 장수인 것, 유통기한이 이른 것 먼저 (웹 lotToUse와 같음)
+    static func toUse(_ lots: [FilmLotItem], filmID: String, format: FilmFormat, shots: Int? = nil) -> FilmLotItem? {
+        lots.filter { $0.filmStockID == filmID && $0.count > 0 }.min { a, b in
+            let fa = a.format == format ? 0 : 1, fb = b.format == format ? 0 : 1
+            if fa != fb { return fa < fb }
+            if let shots {
+                let sa = a.shots(in: format) == shots ? 0 : 1, sb = b.shots(in: format) == shots ? 0 : 1
+                if sa != sb { return sa < sb }
+            }
+            let ea = a.expiresAt ?? .distantFuture, eb = b.expiresAt ?? .distantFuture
+            return ea != eb ? ea < eb : a.createdAt < b.createdAt
+        }
+    }
 }
 
 /// 롤 보관함 프로젝트(폴더). 한 롤을 여러 프로젝트에 넣을 수 있어서 롤 id 목록으로 묶는다.
@@ -872,6 +920,8 @@ final class FilmLotItem {
     var customName: String = ""
     var formatRaw: String = FilmFormat.f135.rawValue
     var count: Int = 1
+    /// 한 롤이 몇 장짜리인지 (24·36…). 없으면 규격 기본값
+    var exposures: Int?
     var lowAt: Int = 1
     var storageRaw: String = FilmStorage.room.rawValue
     /// 보관 장소를 직접 적었을 때 (storage == .custom)

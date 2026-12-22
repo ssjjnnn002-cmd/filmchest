@@ -24,6 +24,8 @@ struct LoadFilmView: View {
     @State private var newLensModel = ""
     @State private var addingLens = false
     @State private var pushPull = 0          // 증감 스톱
+    /// 직접 고른 장수. 없으면 뺄 재고에 적힌 장수, 그것도 없으면 규격 기본값
+    @State private var shotsPick: Int?
     @State private var startToday = true
     @State private var startDate = Date()
 
@@ -43,6 +45,11 @@ struct LoadFilmView: View {
     private var mountLenses: [LensItem] {
         guard let mount = camera?.mount?.nilIfBlank else { return [] }
         return lenses.filter { $0.mount.caseInsensitiveCompare(mount) == .orderedSame }
+    }
+
+    private var cameraFormat: FilmFormat { camera?.format ?? .f135 }
+    private var shots: Int {
+        shotsPick ?? film.flatMap { FilmLotItem.toUse(lots, filmID: $0.id, format: cameraFormat) }?.shots(in: cameraFormat) ?? cameraFormat.framesPerRoll
     }
 
     private var shotISO: Int? {
@@ -106,6 +113,7 @@ struct LoadFilmView: View {
                                            : "ISO \(shotISO ?? film.iso) (\(pushPull > 0 ? "+" : "")\(pushPull) 스톱)" } ?? "선택 안 됨")
                         }
                         .disabled(film == nil)
+                        ShotsField(format: cameraFormat, shots: Binding(get: { shots }, set: { shotsPick = $0 }))
                         Toggle("오늘을 촬영일로 설정하기", isOn: $startToday)
                         if startToday {
                             DatePicker("날짜", selection: $startDate, in: ...Date(), displayedComponents: .date)
@@ -147,6 +155,8 @@ struct LoadFilmView: View {
                 selectLastLens()
             }
             .onChange(of: cameraID) { _, _ in selectLastLens() }
+            .onChange(of: filmID) { _, _ in shotsPick = nil }
+            .onChange(of: cameraFormat) { _, _ in shotsPick = nil }
             // 카메라가 없어서 여기서 추가했으면 바로 고른다
             .onChange(of: available.count) { old, new in if old == 0, new > 0 { cameraID = pickOrder.first?.id } }
             .sheet(isPresented: $addingCamera) { CameraEditView(camera: nil) }
@@ -210,11 +220,9 @@ struct LoadFilmView: View {
         let roll = RollItem(camera: camera, lens: lens, filmStockID: film.id, shotISO: shotISO)
         context.insert(roll)
         // 재고가 있으면 1롤 뺀다 (웹·갤럭시와 같은 규칙: 포맷이 맞는 것, 유통기한이 이른 것 먼저)
-        if let lot = lots.filter({ $0.filmStockID == film.id && $0.count > 0 }).sorted(by: { a, b in
-            let fa = a.format == camera.format ? 0 : 1, fb = b.format == camera.format ? 0 : 1
-            if fa != fb { return fa < fb }
-            return (a.expiresAt ?? .distantFuture) < (b.expiresAt ?? .distantFuture)
-        }).first {
+        let rollShots = shots
+        if rollShots > 0 { roll.exposures = rollShots }
+        if let lot = FilmLotItem.toUse(lots, filmID: film.id, format: camera.format, shots: rollShots) {
             lot.count -= 1
             // 빈티지 필름: 그 재고의 유통기한을 롤에 남긴다
             roll.filmExpiresAt = lot.expiresAt

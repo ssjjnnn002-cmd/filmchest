@@ -11,16 +11,15 @@ import { forgetSuggestion, hiddenSet, rememberSuggestion } from '../suggest'
 import type { Frame, GeoPoint, Lens, LocationSegment, Roll, ShootingDay } from '../core/types'
 import { buildTimeline } from '../core/timeline'
 import { resolvedDays, setDays, setPlace, span } from '../core/rangeEdit'
-import { formatInfo, uid } from '../core/types'
+import { formatInfo, isSelfDev, rollShots, SELF_DEV, shotChoices, uid, type FilmFormat } from '../core/types'
 import { rollCameraFormat, sortedLocations } from '../core/display'
-import { TagPill, Btn, Chip, DateInput, Field, Group, Row, RowText, Section, Spinner, Sub, Toggle } from '../kit'
+import { TagPill, Btn, Chip, DateInput, Field, Group, Row, RowText, Section, Segmented, Spinner, Sub, Toggle } from '../kit'
 import { Icon } from '../icons'
 import { FullModal, Confirm, Sheet, SheetBtn } from '../overlay'
 import { currentPlace, locationAvailable, parseCoordinates, placeSearchAvailable, searchPlaces, type Place, weatherAt } from '../platform'
 import { useTheme } from '../theme'
 import { features } from '../core/features'
 
-const frameMax = (format: keyof typeof formatInfo = '135') => formatInfo[format].count + 4
 
 function Stepper({ value, onChange, min = 1, max, label }: { value: number; onChange: (n: number) => void; min?: number; max: number; label: string }) {
   const c = useTheme()
@@ -130,7 +129,7 @@ function useRollFrames(roll: Roll) {
   const camera = useLiveQuery(() => (roll.cameraId ? db.cameras.get(roll.cameraId) : undefined), [roll.cameraId])
   const frames = useLiveQuery(() => db.frames.where('rollId').equals(roll.id).toArray(), [roll.id]) ?? []
   const scanned = Math.max(0, ...frames.map((f) => f.index))
-  const count = Math.max(1, roll.frameCount ?? (scanned > 0 ? scanned : formatInfo[rollCameraFormat(camera, roll)].count))
+  const count = Math.max(1, roll.frameCount ?? (scanned > 0 ? scanned : rollShots(roll, rollCameraFormat(camera, roll))))
   const timeline = useMemo(() => buildTimeline(roll, count), [roll, count])
   return { count, timeline, frames, date: (n: number) => timeline[n - 1]?.date }
 }
@@ -158,7 +157,7 @@ function FrameRangeStrip({ count, frames, range, onRange, caption }: {
             <Pressable key={n} onPress={() => tap(n)} accessibilityLabel={`${n}번`} style={{ width: 64, alignItems: 'center', gap: 3, opacity: on ? 1 : 0.55 }}>
               <View style={{ width: 64, height: 44, borderRadius: 5, overflow: 'hidden', borderWidth: 3, borderColor: on ? c.safelight : 'transparent',
                 backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
-                {t ? <Image source={{ uri: t.uri }} style={{ width: '100%', height: '100%', transform: [{ rotate: `${t.turns * 90}deg` }] }} resizeMode="cover" />
+                {t ? <Image resizeMethod="resize" source={{ uri: t.uri }} style={{ width: '100%', height: '100%', transform: [{ rotate: `${t.turns * 90}deg` }] }} resizeMode="cover" />
                   : <Text style={{ fontSize: 17, fontWeight: '700', color: on ? c.safelight : 'rgba(255,255,255,0.8)' }}>{n}</Text>}
               </View>
               {t ? <Text style={{ fontSize: 11, color: on ? c.safelight : 'rgba(255,255,255,0.7)' }}>{n}</Text> : null}
@@ -279,28 +278,51 @@ export function PlaceEdit({ roll, segment, onClose }: { roll: Roll; segment?: Lo
 export function recentLabs(rolls: { lab?: string; deletedAt?: number }[]) {
   const hidden = hiddenSet('labs')
   return Object.entries(rolls.reduce<Record<string, number>>((m, r) => {
-    if (r.lab && !r.deletedAt && !hidden.has(r.lab.toLowerCase())) m[r.lab] = (m[r.lab] ?? 0) + 1
+    if (r.lab && !isSelfDev(r) && !r.deletedAt && !hidden.has(r.lab.toLowerCase())) m[r.lab] = (m[r.lab] ?? 0) + 1
     return m
   }, {})).sort((a, b) => b[1] - a[1]).map(([l]) => l)
 }
 
 export function rememberLab(raw: string) {
-  rememberSuggestion('labs', raw)
+  if (raw.trim() !== SELF_DEV) rememberSuggestion('labs', raw)
 }
 
-/** 직접 입력하거나, 예전에 적은 현상소를 고른다. */
+/** 현상소에 맡겼는지 직접 현상했는지 고른다. 현상소는 직접 입력하거나 예전에 적은 곳을 고른다. */
 export function LabField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const rolls = useLiveQuery(() => db.rolls.toArray(), []) ?? []
   const [rev, setRev] = useState(0)
   const labs = useMemo(() => { void rev; return recentLabs(rolls) }, [rolls, rev])
+  const self = value === SELF_DEV
+  // 자가현상으로 바꿨다 돌아오면 적던 현상소 이름을 되살린다
+  const typed = useRef(self ? '' : value)
+  const choose = (on: boolean) => { if (on === self) return; if (on) typed.current = value; onChange(on ? SELF_DEV : typed.current) }
   return (
     <>
-      <Field label="현상소" value={value} placeholder="현상소 이름" onChangeText={onChange} />
-      {labs.length > 0 ? (
+      <View style={{ paddingVertical: 10, paddingHorizontal: 16 }}>
+        <Segmented value={self ? 'self' : 'lab'} options={[['lab', '현상소'], ['self', SELF_DEV]]} onChange={(v) => choose(v === 'self')} />
+      </View>
+      {self ? null : <Field label="현상소" value={value} placeholder="현상소 이름" onChangeText={onChange} />}
+      {!self && labs.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingHorizontal: 18, paddingBottom: 12 }}>
           {labs.map((l) => (
             <TagPill key={l} label={l} active={l === value} removeLabel={`${l} 추천 지우기`} onPress={() => onChange(l)} onRemove={() => { forgetSuggestion('labs', l); setRev((n) => n + 1) }} />
           ))}
+        </ScrollView>
+      ) : null}
+    </>
+  )
+}
+
+/** 필름이 몇 장짜리인지: 바로 적거나 자주 쓰는 장수를 고른다 (웹과 같음) */
+export function ShotsField({ format, value, onChange }: { format: FilmFormat; value: number; onChange: (n: number) => void }) {
+  const picks = shotChoices(format)
+  return (
+    <>
+      <Field label="장수" suffix="장" value={value ? String(value) : ''} placeholder={String(formatInfo[format].count)} keyboardType="number-pad"
+        onChangeText={(t) => onChange(Number(t.replace(/\D/g, '').slice(0, 3)) || 0)} />
+      {picks.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingHorizontal: 18, paddingBottom: 12 }}>
+          {picks.map((n) => <Chip key={n} label={`${n}장`} flat active={n === value} onPress={() => onChange(n)} />)}
         </ScrollView>
       ) : null}
     </>
@@ -328,16 +350,16 @@ export function LabDropOff({ roll, onClose }: { roll: Roll; onClose: (ended?: bo
   }
 
   return (
-    <Sheet page title="현상소 고르기" onClose={close} left={<SheetBtn label="취소" onPress={close} />} right={<SheetBtn label="저장" accent onPress={save} />}>
-      <Section title="현상소">
+    <Sheet page title="현상 방법 고르기" onClose={close} left={<SheetBtn label="취소" onPress={close} />} right={<SheetBtn label="저장" accent onPress={save} />}>
+      <Section title="현상">
         <Group>
           <LabField value={lab} onChange={setLab} />
-          {features.nearbyLabs ? <Row onPress={() => setNearby(true)}><Icon name="pin" size={20} color={c.safelight} /><RowText color={c.safelight}>가까운 현상소 찾기</RowText></Row> : null}
+          {features.nearbyLabs && lab !== SELF_DEV ? <Row onPress={() => setNearby(true)}><Icon name="pin" size={20} color={c.safelight} /><RowText color={c.safelight}>가까운 현상소 찾기</RowText></Row> : null}
         </Group>
       </Section>
       {nearby ? <NearbyLabs onPick={(name) => { setLab(name); setNearby(false) }} onClose={() => setNearby(false)} /> : null}
       <Section><Group>
-        <Field label="맡긴 날"><DateInput value={date} onChange={setDate} /></Field>
+        <Field label={lab === SELF_DEV ? '현상한 날' : '맡긴 날'}><DateInput value={date} onChange={setDate} /></Field>
       </Group></Section>
     </Sheet>
   )
@@ -384,7 +406,7 @@ export function LensChangeEdit({ roll, mount, brand, change, onClose }: {
       right={<SheetBtn label="저장" accent disabled={!ready} onPress={save} />}>
       {!isFirst ? (
         <Section><Group>
-          <Stepper label="바꾼 컷" value={Math.max(2, frame)} onChange={setFrame} min={2} max={frameMax(rollCameraFormat(camera, roll))} />
+          <Stepper label="바꾼 컷" value={Math.max(2, frame)} onChange={setFrame} min={2} max={rollShots(roll, rollCameraFormat(camera, roll)) + 4} />
         </Group></Section>
       ) : null}
       <Section title={`렌즈 · ${mount}`}>

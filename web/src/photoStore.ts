@@ -9,11 +9,9 @@ import type { Camera } from './core/types'
 const urls = new Map<string, string>()
 const blobs = new Map<string, Blob>()
 const pending = new Map<string, Promise<string | undefined>>()
-let revision = 0
 const listeners = new Set<() => void>()
 
 function emit() {
-  revision += 1
   listeners.forEach((fn) => fn())
 }
 
@@ -160,22 +158,22 @@ async function stripPhoto(camera: Camera) {
   await db.cameras.put(next)
 }
 
-/** 이미 들어 있는 사진을 카메라 기록 밖으로 옮긴다. */
+/** 이미 들어 있는 사진을 카메라 기록 밖으로 옮긴다. (옮긴 사진은 보일 때 읽는다) */
 export async function migrateCameraPhotos() {
   const cameras = await db.cameras.toArray()
   for (const camera of cameras) {
-    if (camera.photo?.size || camera.hasPhoto) await cameraPhotoURL(camera.id)
+    if (camera.photo?.size) await cameraPhotoURL(camera.id)
   }
 }
 
 /** 기기 파일에 있는 카메라 사진 주소. 없으면 불러온 뒤 다시 그린다. */
 export function useCameraPhoto(id?: string, enabled = true) {
-  const rev = useSyncExternalStore(subscribe, () => revision, () => revision)
-  const url = id && enabled ? urls.get(id) : undefined
+  const now = () => (id && enabled ? urls.get(id) : undefined)
+  const url = useSyncExternalStore(subscribe, now, now)
   useEffect(() => {
     if (!id || !enabled || urls.get(id)) return
     void cameraPhotoURL(id)
-  }, [id, enabled, url, rev])
+  }, [id, enabled, url])
   return url
 }
 

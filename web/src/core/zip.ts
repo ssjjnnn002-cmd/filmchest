@@ -89,11 +89,19 @@ function group(files: { name: string; data: Uint8Array }[]): ScanResult {
   return { primary: sets[0], alternatives: sets.slice(1) }
 }
 
+/** 사진을 몇 장 읽었는지 */
+export type ReadProgress = (p: { done: number; total: number }) => void
+
 /** zip을 풀어 촬영 순서대로 정렬. 해상도/포맷이 여러 벌이면 가장 큰 묶음이 기본. */
-export async function readZip(data: Blob | ArrayBuffer | Uint8Array): Promise<ScanResult> {
+export async function readZip(data: Blob | ArrayBuffer | Uint8Array, onProgress?: ReadProgress): Promise<ScanResult> {
   const zip = await JSZip.loadAsync(data, { decodeFileName: (b) => decodeFileName(b as Uint8Array) })
   const entries = Object.values(zip.files).filter((e) => !e.dir && isScanImage(e.name))
-  const files = await Promise.all(entries.map(async (e) => ({ name: e.name, data: await e.async('uint8array') })))
+  let done = 0
+  const files = await Promise.all(entries.map(async (e) => {
+    const data = await e.async('uint8array')
+    onProgress?.({ done: ++done, total: entries.length })
+    return { name: e.name, data }
+  }))
   return group(files)
 }
 
@@ -127,15 +135,17 @@ export async function previewThumbs(file: Blob, limit = 6): Promise<string[]> {
 }
 
 /** 낱장 파일들 (zip이 섞여 있으면 zip 우선) */
-export async function readFiles(list: File[]): Promise<ScanResult> {
+export async function readFiles(list: File[], onProgress?: ReadProgress): Promise<ScanResult> {
   const zip = list.find(isZipFile) ?? (
     list.length === 1 && !list[0].type.startsWith('image/') && !isScanImage(list[0].name) ? list[0] : undefined
   )
-  if (zip) return readZip(zip)
+  if (zip) return readZip(zip, onProgress)
   const images = list.filter((f) => isScanImage(f.name) || f.type.startsWith('image/'))
-  const files = await Promise.all(images.map(async (f) => ({
-    name: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name,
-    data: new Uint8Array(await f.arrayBuffer()),
-  })))
+  let done = 0
+  const files = await Promise.all(images.map(async (f) => {
+    const data = new Uint8Array(await f.arrayBuffer())
+    onProgress?.({ done: ++done, total: images.length })
+    return { name: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name, data }
+  }))
   return group(files)
 }

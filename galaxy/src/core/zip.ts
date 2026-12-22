@@ -95,8 +95,11 @@ export function group(files: Unpacked[]): ScanResult {
   return { primary: sets[0], alternatives: sets.slice(1) }
 }
 
+/** 사진을 몇 장 읽었는지 */
+export type ReadProgress = (p: { done: number; total: number }) => void
+
 /** zip을 풀어 촬영 순서대로 정렬. 해상도/포맷이 여러 벌이면 가장 큰 묶음이 기본. */
-export async function readZip(data: Blob | ArrayBuffer | Uint8Array): Promise<ScanResult> {
+export async function readZip(data: Blob | ArrayBuffer | Uint8Array, onProgress?: ReadProgress): Promise<ScanResult> {
   const zip = await JSZip.loadAsync(data, { decodeFileName: (b) => decodeFileName(b as Uint8Array) })
   const entries = Object.values(zip.files).filter((e) => !e.dir && isScanImage(e.name))
   clearFolder('scan-tmp')
@@ -105,6 +108,8 @@ export async function readZip(data: Blob | ArrayBuffer | Uint8Array): Promise<Sc
   for (const [i, e] of entries.entries()) {
     const data = await e.async('uint8array')
     files.push({ name: e.name, uri: writeBytes('scan-tmp', `${run}-${i}.${extOf(e.name)}`, data), head: data.slice(0, 256 * 1024), size: data.byteLength })
+    onProgress?.({ done: i + 1, total: entries.length })
+    await new Promise((r) => setTimeout(r, 0)) // 진행 상황이 화면에 그려질 틈
   }
   return group(files)
 }

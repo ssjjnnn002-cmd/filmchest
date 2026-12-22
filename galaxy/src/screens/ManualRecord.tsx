@@ -125,7 +125,7 @@ export function ManualRecord({ roll, onClose }: { roll: Roll; onClose: () => voi
 /** 이 롤의 카메라·렌즈로 정하는 다이얼 자리 (기록 화면과 컷 고치기가 같이 쓴다) */
 function setupOf(roll: Roll, camera: Camera | undefined, allLenses: GearLens[]) {
   const film = rollFilm(roll)
-  const frames = framesPerRoll[rollCameraFormat(camera, roll)] ?? 36
+  const frames = roll.exposures || (framesPerRoll[rollCameraFormat(camera, roll)] ?? 36)
   const iso = roll.shotISO ?? film?.iso ?? 400
   // 렌즈: 고정형이면 이름에서, 아니면 같은 마운트 렌즈
   const fixedName = camera?.fixedLens ?? roll.cameraFixedLens

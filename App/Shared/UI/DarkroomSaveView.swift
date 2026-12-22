@@ -19,6 +19,7 @@ struct DarkroomSaveView: View {
     var onLightsOn: () -> Void = {}
     private var done: Int { progress.done }
     private var total: Int { progress.total }
+    private var percent: Int { total > 0 ? min(100, done * 100 / total) : 0 }
 
     private enum Phase { case dark, safelight, lights }
     @State private var phase: Phase = .dark
@@ -27,6 +28,7 @@ struct DarkroomSaveView: View {
 
     /// 안전등 빛 (사진은 이 색을 곱해 붉게 보인다)
     private static let safelightTint = Color(red: 1, green: 0.30, blue: 0.20)
+    private static let status = Color(red: 1, green: 0.62, blue: 0.50)
     private static let room = Color(red: 0.20, green: 0.025, blue: 0.01)
 
     var body: some View {
@@ -35,7 +37,7 @@ struct DarkroomSaveView: View {
             GeometryReader { geo in
                 let w = min(geo.size.width - 64, 460)
                 ZStack {
-                    if phase != .dark {
+                    if phase != .dark, images[shown] != nil {
                         DarkroomPrint(image: images[shown], width: w)
                             .id(shown)
                             .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -44,14 +46,33 @@ struct DarkroomSaveView: View {
                 }
                 .colorMultiply(phase == .lights ? .white : Self.safelightTint)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    // 사진을 띄우지 못해도 검은 화면으로 두지 않는다: 저장이 얼마나 됐는지 크게 보여 준다
+                    if phase == .lights, images[shown] == nil {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.white)
+                    } else if phase == .safelight, images[shown] == nil {
+                        VStack(spacing: 16) {
+                            ProgressView().controlSize(.large).tint(.white)
+                            Text("\(percent)%").font(.system(size: 44, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+                        }
+                    }
+                }
             }
             VStack {
                 Spacer()
-                Text(phase == .lights ? "\(total)장 저장 완료" : "\(min(done, total)) / \(total)")
-                    .font(.footnote.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(phase == .lights ? Color.white.opacity(0.85) : Self.safelightTint.opacity(0.7))
-                    .contentTransition(.numericText())
-                    .padding(.bottom, 40)
+                // 처음부터 끝까지 보이는 진행 상황 (암실 효과와 상관없이)
+                VStack(spacing: 10) {
+                    Text(phase == .lights ? "\(total)장 저장 완료" : "사진 저장 중").font(.headline)
+                    if phase != .lights {
+                        ProgressView(value: Double(min(done, total)), total: Double(max(total, 1))).tint(Self.status)
+                        Text("\(min(done, total)) / \(total)")
+                            .font(.footnote.weight(.semibold)).monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                }
+                .foregroundStyle(phase == .lights ? Color.white : Self.status)
+                .frame(width: 220)
+                .padding(.bottom, 40)
             }
         }
         .animation(.easeInOut(duration: 0.6), value: phase)
@@ -83,6 +104,9 @@ struct DarkroomSaveView: View {
 
     private func load(_ i: Int) async {
         guard images[i] == nil, frames.indices.contains(i) else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-noDarkroomPhotos") { return }   // 백업 화면 확인용
+        #endif
         let url = frames[i]
         if let img = await Task.detached(operation: { ImageThumbnail.make(url: url, maxPixel: 900) }).value { images[i] = img }
     }

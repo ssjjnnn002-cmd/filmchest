@@ -1,5 +1,5 @@
 // 웹 pages/Rolls.tsx
-import { useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useContext, useMemo, useRef, useState, type RefObject } from 'react'
 import { View } from 'react-native'
 import { db, deleteRoll, kept } from '../data'
 import { getPref, setPref, useLiveQuery } from '../store'
@@ -7,7 +7,7 @@ import { useNav } from '../App'
 import type { Roll, RollStatus } from '../core/types'
 import { dateUnknown, rollFilmName, rollName, rollStart } from '../core/display'
 import { Btn, Chip, Chips, Empty, Group, OptionsModal, Row, SearchBox, Section, Segmented } from '../kit'
-import { GlassGroup, Page } from '../page'
+import { GlassGroup, Page, PageScrollContext } from '../page'
 import { SettingsButton } from './Settings'
 import { useArchiveChoice } from './Pending'
 import { RollCard, RollRow } from '../RollRow'
@@ -144,6 +144,25 @@ export function Rolls() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered, groupBy, period, sort, ascending, projects, cameras])
 
+  // 처음엔 화면에 보일 만큼만 그리고 나머지는 이어서 (한꺼번에 그리면 탭이 늦게 열린다)
+  const page = useContext(PageScrollContext)
+  const [limit, setLimit] = useState(() => 16 + Math.ceil((page?.saved.get(page.key) ?? 0) / 60))
+  const more = filtered.length > limit
+  useEffect(() => {
+    if (!more) return
+    const t = setTimeout(() => setLimit((n) => n + 16), 60)
+    return () => clearTimeout(t)
+  }, [more, limit])
+  const shownGroups = useMemo(() => {
+    let left = limit
+    return groups.flatMap((g) => {
+      if (left <= 0) return []
+      const part = g.rolls.slice(0, left)
+      left -= part.length
+      return [{ ...g, rolls: part, count: g.rolls.length }]
+    })
+  }, [groups, limit])
+
   const archiveChoice = useArchiveChoice()
   const [filing, setFiling] = useState<Roll>()
   const pressItems = (r: Roll) => [
@@ -191,8 +210,8 @@ export function Rolls() {
         <Empty icon="" title="조건에 맞는 롤이 없어요"><Btn label="처음으로" onPress={() => { setFavoritesOnly(false); setTab('all'); setSearch('') }} /></Empty>
       ) : null}
 
-      {groups.map((g) => (
-        <Section key={g.key} title={`${g.title} · ${g.rolls.length}롤`}>
+      {shownGroups.map((g) => (
+        <Section key={g.key} title={`${g.title} · ${g.count}롤`}>
           {mode === 'gallery' ? (
             <View onLayout={(e) => setGridW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {g.rolls.map((r) => (

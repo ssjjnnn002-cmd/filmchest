@@ -28,6 +28,13 @@ export const db = {
   transaction,
 }
 
+/** 롤마다 사진이 몇 장인지 (웹 db.ts와 같음) */
+export async function frameCounts() {
+  const out = new Map<string, number>()
+  for (const f of db.frames.all()) out.set(f.rollId, (out.get(f.rollId) ?? 0) + 1)
+  return out
+}
+
 export const kept = (r: { deletedAt?: number }) => !r.deletedAt
 export const cameraKept = (c: { deletedAt?: number }) => !c.deletedAt
 const day = 24 * 60 * 60 * 1000
@@ -84,7 +91,7 @@ export async function removeDoubleLoads() {
   for (const roll of loaded) {
     const first = firsts.find((f) => f.cameraId === roll.cameraId && f.filmId === roll.filmId && roll.loadedAt - f.loadedAt < 60_000)
     if (!first) { firsts.push(roll); continue }
-    if ((await db.frames.where('rollId').equals(roll.id).toArray()).length) continue
+    if (await db.frames.where('rollId').equals(roll.id).count()) continue
     await deleteRoll(roll.id)
     removed += 1
   }

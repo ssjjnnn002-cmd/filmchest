@@ -8,8 +8,8 @@ export function Intro({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const hold = window.setTimeout(() => setLeaving(true), reduce ? 700 : 2200)
-    const end = window.setTimeout(() => done.current(), reduce ? 700 : 2600)
+    const hold = window.setTimeout(() => setLeaving(true), reduce ? 400 : 950)
+    const end = window.setTimeout(() => done.current(), reduce ? 400 : 1200)
     return () => { window.clearTimeout(hold); window.clearTimeout(end) }
   }, [])
 
@@ -25,7 +25,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
           </g>
           <g fill="currentColor">
             {[[563, 463], [613, 463], [663, 463], [563, 577]].map(([x, y], i) => (
-              <rect key={i} className="intro-hole" style={{ animationDelay: `${1.05 + i * 0.09}s` }} x={x} y={y} width="30" height="30" rx="7" />
+              <rect key={i} className="intro-hole" style={{ animationDelay: `${0.58 + i * 0.05}s` }} x={x} y={y} width="30" height="30" rx="7" />
             ))}
           </g>
         </svg>

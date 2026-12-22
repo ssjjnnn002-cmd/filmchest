@@ -12,6 +12,7 @@ import { allFilms, filmById, filmDisplayName, popularFilms } from '../core/films
 import { lensesFor } from '../core/lenses'
 import { filmFits, filterDiameters, filterKinds, groupPrice, lensSpec, parseLens } from '../core/optics'
 import type { FilmFormat, FilmLot, FilmStorage, GearFilter, Lens } from '../core/types'
+import { ShotsField } from './Editors'
 import { FILTER_KIND, expiredSince, formatInfo, kindOf, priceText, priceValue, uid } from '../core/types'
 import { groupSections, lotKey, sortLots, type FilmLotSort, type GearGroup } from '../core/gearGroup'
 import { FilmPicker } from '../FilmPickGrid'
@@ -248,7 +249,7 @@ export function GearBoard({ kind, layout, tag, search = '', grouped = false, fil
                   </View>
                 ) : null}
                 {title(film?.brand ? film.name : filmDisplayName(film))}
-                {sub(`${formatInfo[lot.format].name} · ${storageText(lot)}`, 1)}
+                {sub([formatInfo[lot.format].name, lot.exposures && `${lot.exposures}장`, storageText(lot)].filter(Boolean).join(' · '), 1)}
                 {/* 맨 아래 줄(바둑판)·오른쪽(목록)은 − 수량 + 자리 */}
                 {grid ? <View style={{ height: 40 }} /> : null}
               </View>
@@ -500,6 +501,8 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
   const [filmId, setFilmId] = useState(lot?.filmId ?? '')
   const [format, setFormat] = useState<FilmFormat>(lot?.format ?? '135')
   const [count, setCount] = useState(String(lot?.count ?? 1))
+  // 한 롤이 몇 장짜리인지. 규격을 바꾸면 그 규격 기본값으로
+  const [shots, setShots] = useState<number | undefined>(lot?.exposures)
   const [lowAt, setLowAt] = useState(String(lot?.lowAt ?? 1))
   const [storage, setStorage] = useState<FilmStorage>(lot?.storage ?? 'fridge')
   const [storagePlace, setStoragePlace] = useState(lot?.storagePlace ?? '')
@@ -517,6 +520,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
       id: lot?.id ?? uid(), filmId, format,
       count: Math.max(0, Math.min(99, Number(count) || 0)),
       lowAt: Math.max(0, Math.min(20, Number(lowAt) || 0)),
+      exposures: shots || formatInfo[format].count,
       storage, storagePlace: storage === 'custom' ? storagePlace.trim() || undefined : undefined, expiresAt: expires,
       purchasedAt: date, price: groupPrice(price) || undefined, seller: seller.trim() || undefined,
       createdAt: lot?.createdAt ?? Date.now(),
@@ -544,13 +548,13 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
       ) : null}
       {!fixedFilm ? (
         <FilmPicker format={format} anyFormat filmId={filmId || undefined}
-          onPick={(id, f) => { setFilmId(id); if (f) setFormat(f) }}
+          onPick={(id, f) => { setFilmId(id); if (f && f !== format) { setFormat(f); setShots(undefined) } }}
           onAddCustom={() => setCustomEdit('new')} onEditCustom={(id) => setCustomEdit(custom.find((r) => r.id === id) ?? null)}
           footer={lot && filmId && !filmById(filmId) ? <Footnote>목록에서 찾을 수 없는 필름이에요. 그대로 저장해도 되고, 다시 고를 수 있어요.</Footnote> : null} />
       ) : null}
       <Section title="보관">
         <Group>
-          {!fixedFilm ? <Chips>{formats.map((item) => <Chip key={item} label={formatInfo[item].name} active={format === item} onPress={() => setFormat(item)} />)}</Chips> : null}
+          {!fixedFilm ? <Chips>{formats.map((item) => <Chip key={item} label={formatInfo[item].name} active={format === item} onPress={() => { if (item !== format) { setFormat(item); setShots(undefined) } }} />)}</Chips> : null}
           {/* 수량: 바로 적거나 −/+ 로 (웹·아이폰과 같음) */}
           <View style={{ minHeight: 52, paddingHorizontal: 18, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={{ flex: 1, fontSize: 17, color: c.ink }}>수량</Text>
@@ -559,6 +563,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
               style={{ width: 56, textAlign: 'center', fontSize: 17, color: c.ink, paddingVertical: 6, borderRadius: 10, backgroundColor: c.fill }} />
             <Btn label="+" size="small" onPress={() => setCount(String(Math.min(99, (Number(count) || 0) + 1)))} />
           </View>
+          <ShotsField format={format} value={shots ?? formatInfo[format].count} onChange={setShots} />
           <Field label="부족 알림" value={lowAt} onChangeText={setLowAt} keyboardType="number-pad" />
           <Chips>{(Object.keys(storageName) as FilmStorage[]).map((item) => <Chip key={item} label={storageName[item]} active={storage === item} onPress={() => setStorage(item)} />)}</Chips>
           {storage === 'custom' ? <Field label="보관 장소" value={storagePlace} onChangeText={setStoragePlace} placeholder="예: 카메라 가방" /> : null}

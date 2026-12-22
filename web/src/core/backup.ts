@@ -14,6 +14,15 @@ import { dedupeCaseIds, idCanon, remapRow } from './backupMerge'
 const tables = ['cameras', 'lenses', 'filters', 'filmLots', 'customFilms', 'rolls', 'projects'] as const
 export const backupFileName = '필름함 백업.json'
 
+// 사진 글자(base64)는 한 번 만들면 다시 쓴다 (기록을 고칠 때마다 모든 사진을 다시 바꾸지 않게)
+const texts = new WeakMap<Blob, string>()
+async function photoText(blob: Blob) {
+  const hit = texts.get(blob)
+  if (hit !== undefined) return hit
+  const text = await toB64(blob)
+  texts.set(blob, text)
+  return text
+}
 const toB64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader()
   reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
@@ -35,7 +44,7 @@ export async function exportAll(): Promise<Blob> {
     for (const row of data[t] as { id: string; hasPhoto?: boolean; deletedAt?: number }[]) {
       if (!row.hasPhoto || row.deletedAt) continue
       const blob = await cameraPhotoBlob(row.id).catch(() => undefined)
-      if (blob) photos[row.id] = await toB64(blob)
+      if (blob) photos[row.id] = await photoText(blob)
     }
   }
   const deleted = pruneTombs(readTombs())

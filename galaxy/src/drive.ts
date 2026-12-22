@@ -7,12 +7,12 @@ import { db, wipeLocal } from './data'
 import type { Frame, Roll } from './core/types'
 import { FOLDER, aliveIn, rootFolderId, createFile, downloadUrl, ensureFolder, findByName, listChildren, mediaUrl, rollFolderName } from './core/driveApi'
 import { rollTitle } from './core/display'
-import { backupFileName, exportAll, importAll } from './backup'
+import { backupFileName, exportText, importAll } from './backup'
 import { folder, readBytes, writeBytes } from './files'
 import { readFilmchestMark } from './core/exif'
 import { rotatedFile } from './scan'
 import { restorePhotos } from './restore'
-import { getPref, isSampleMode, setPref, subscribe } from './store'
+import { getPref, isSampleMode, setPref, storeRevision, subscribe } from './store'
 
 /** 구글 클라우드에 등록한 웹용 클라이언트 ID (안드로이드용은 패키지 이름·서명으로 구글이 알아본다) */
 const WEB_CLIENT_ID = '940262391554-kgu48knnnogdglo9h3qp8pbc5qi4s8en.apps.googleusercontent.com'
@@ -50,7 +50,7 @@ async function rootFolder(t: string) {
   const id = await rootFolderId(t)
   const before = getPref('driveRoot', '' as string)
   if (before && before !== id) {
-    for (const k of ['driveFileId', 'drivePulledAt', 'driveKey']) setPref(k, '')
+    for (const k of ['driveFileId', 'driveModified', 'drivePulledAt', 'driveKey']) setPref(k, '')
     setPref('driveRollFolders', '{}'); setPref('driveFrames', '{}')
   }
   setPref('driveRoot', id)
@@ -77,7 +77,7 @@ export async function connectDrive() { await token(true); await backupToDrive(tr
 /** 연결 끊기. keep이면 드라이브 파일·올린 사진 표시는 남긴다 (같은 계정으로 다시 들어오면 바뀐 것만 맞추게) */
 export async function disconnectDrive(keep = false) {
   await GoogleSignin.signOut().catch(() => {})
-  for (const k of keep ? ['driveConnected', 'driveAccount'] : ['driveConnected', 'driveAccount', 'driveFileId', 'driveKey', 'driveRoot', 'drivePulledAt', 'keptAccount']) setPref(k, '')
+  for (const k of keep ? ['driveConnected', 'driveAccount'] : ['driveConnected', 'driveAccount', 'driveFileId', 'driveModified', 'driveKey', 'driveRoot', 'drivePulledAt', 'keptAccount']) setPref(k, '')
   if (!keep) { setPref('driveRollFolders', '{}'); setPref('driveFrames', '{}'); setPref('drivePulledPhotos', '{}') }
 }
 
@@ -87,10 +87,14 @@ const signedOutListeners = new Set<() => void>()
 /** 로그아웃하면 시작 화면을 띄우게 (App) */
 export function onSignedOut(fn: () => void) { signedOutListeners.add(fn); return () => { signedOutListeners.delete(fn) } }
 
-function key(body: Uint8Array) {
-  const text = new TextDecoder().decode(body).replace(/"savedAt":"[^"]*",?/, '')
+async function key(body: string) {
+  const text = body.replace(/"savedAt":"[^"]*",?/, '')
   let h = 5381
-  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0
+  for (let i = 0; i < text.length; i++) {
+    h = ((h * 33) ^ text.charCodeAt(i)) >>> 0
+    // 긴 기록이면 사이사이 화면이 움직일 틈을 준다
+    if (i % 200_000 === 199_999) await new Promise((r) => setTimeout(r, 0))
+  }
   return `${text.length}-${h.toString(36)}`
 }
 
@@ -101,7 +105,7 @@ async function backupFileId(t: string, root: string, create: boolean): Promise<s
   if (cached && (cached === checkedFile || await aliveIn(t, cached, root))) { checkedFile = cached; return cached }
   const id = (await findByName(t, backupFileName, root)) ?? (create ? await createFile(t, backupFileName, root, 'application/json') : undefined)
   // 바뀌면 처음부터 받아 합치고, 이 기기 기록도 그 파일에 다시 올린다 (웹과 같음)
-  if (id !== cached) { setPref('driveFileId', id ?? ''); setPref('drivePulledAt', '0'); setPref('driveKey', '') }
+  if (id !== cached) { setPref('driveFileId', id ?? ''); setPref('driveModified', ''); setPref('drivePulledAt', '0'); setPref('driveKey', '') }
   checkedFile = id ?? ''
   return id
 }
@@ -111,17 +115,19 @@ export async function backupToDrive(force = false, interactive = true) {
   const t = await token(interactive)
   // 다른 기기에서 고친 것을 먼저 받아 합친다 (웹과 같음)
   await pullFromDrive(false, false).catch(() => {})
-  const body = await exportAll()
-  const k = key(body)
+  const body = await exportText()
+  const k = await key(body)
   let id = getPref('driveFileId', '' as string)
   if (force || !id || k !== getPref('driveKey', '' as string)) {
     const root = await rootFolder(t)
     id = (await backupFileId(t, root, true))!
-    const uri = writeBytes('backup', 'drive-upload.json', body)
+    const uri = writeBytes('backup', 'drive-upload.json', new TextEncoder().encode(body))
     let status = await put(t, id, uri, 'application/json')
     if (status === 404) { id = await createFile(t, backupFileName, root, 'application/json'); status = await put(t, id, uri, 'application/json') }
     if (status >= 300) throw new Error(`드라이브에 올리지 못했어요 (${status})`)
     setPref('driveFileId', id)
+    const mod = await modifiedTime(t, id)
+    if (mod) setPref('driveModified', mod)
     setPref('driveKey', k)
     setPref('drivePulledAt', String(Date.now()))
   }
@@ -184,6 +190,14 @@ export function syncPhotosToDrive(onProgress?: Progress, interactive = true): Pr
   return syncing
 }
 
+/** 드라이브 파일이 마지막으로 바뀐 시각 (내용은 받지 않는다. 웹과 같음) */
+async function modifiedTime(t: string, id: string): Promise<string | undefined> {
+  try {
+    const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=modifiedTime`, { headers: { Authorization: `Bearer ${t}` } })
+    return r.ok ? (await r.json())?.modifiedTime : undefined
+  } catch { return undefined }
+}
+
 // 맞추기 규칙이 바뀌면(아이디 비교 방식 등) 한 번은 파일이 안 바뀌었어도 다시 받아 합친다
 const SYNC_RULE = '3'
 
@@ -197,25 +211,34 @@ export async function pullFromDrive(force = false, interactive = true) {
   const root = await rootFolder(t)
   const id = await backupFileId(t, root, false)
   if (!id) return undefined
+  // 파일이 바뀌지 않았으면 받지 않는다 (웹·아이폰과 같음)
+  const mod = await modifiedTime(t, id)
+  if (!force && mod && mod === getPref('driveModified', '' as string)) return undefined
   const dest = `${folder('backup').uri.replace(/\/?$/, '/')}drive-download.json`
   const r = await FS.downloadAsync(downloadUrl(id), dest, { headers: { Authorization: `Bearer ${t}` } })
   if (r.status >= 300) return undefined
+  if (mod) setPref('driveModified', mod)
   const text = await FS.readAsStringAsync(r.uri)
   const saved = Date.parse(JSON.parse(text)?.savedAt ?? '') || 0
   if (!force && saved <= Number(getPref('drivePulledAt', '0'))) return undefined
   // 받기 전에 이 기기에 아직 안 올린 수정이 있었으면, 합친 뒤에도 올려야 한다 (올렸다고 표시하지 않는다. 웹·아이폰과 같음)
-  const localUnpushed = key(await exportAll()) !== getPref('driveKey', '' as string)
+  const localUnpushed = (await key(await exportText())) !== getPref('driveKey', '' as string)
   const counts = await importAll(r.uri, { sync: true })
   setPref('drivePulledAt', String(saved))
   setPref('driveSyncRule', SYNC_RULE)
-  if (!localUnpushed) setPref('driveKey', key(await exportAll()))
+  if (!localUnpushed) setPref('driveKey', await key(await exportText()))
   else if (ruleChanged) void backupToDrive(false, false).catch(() => {})
   return counts
 }
 
 /** 이 기기에 아직 안 올린 기록이 있으면 올린다 (앱을 닫느라 끊긴 올리기를 다음에 열 때 이어 간다) */
+// 마지막으로 확인한 뒤 바뀐 것이 없으면 기록 전체를 다시 묶어 보지 않는다 (1분마다 하면 화면이 멈칫한다. 웹과 같음)
+let checked = { at: -1, key: '' }
 async function pushIfPending() {
-  if (key(await exportAll()) === getPref('driveKey', '' as string)) return
+  const saved = getPref('driveKey', '' as string)
+  if (saved && checked.at === storeRevision() && checked.key === saved) return
+  const at = storeRevision()
+  if ((await key(await exportText())) === saved) { checked = { at, key: saved }; return }
   await backupToDrive(false, false)
 }
 
@@ -223,7 +246,8 @@ async function pushIfPending() {
 export function startDrivePull() {
   // 열 때·다시 볼 때: 받아 합치고, 지난번에 닫느라 못 올린 기록이 있으면 이어서 올린다
   const pull = () => { if (driveConnected() && !isSampleMode() && AppState.currentState === 'active') void pullFromDrive(false, false).catch(() => {}).then(() => pushIfPending()).then(() => pullPhotosFromDrive()).catch(() => {}) }
-  pull()
+  // 켜자마자 하면 첫 화면이 버벅여서 시작 화면이 지나간 뒤에
+  setTimeout(pull, 1800)
   AppState.addEventListener('change', (s) => { if (s === 'active') pull() })
   // 보고 있는 동안 1분마다 다른 기기(아이폰·웹)에서 고친 기록을 받아 온다
   setInterval(pull, 60_000)
@@ -310,7 +334,7 @@ export function pullPhotosFromDrive(): Promise<number> {
       const t = await token(false)
       const root = await rootFolder(t)
       // 받을 필요 없는 파일: 이 기기에 그 컷이 아직 있는 내 사진, 이미 받아서 그 컷이 남아 있는 사진 (웹과 같음)
-      const all = await db.frames.toArray()
+      const all = db.frames.all()
       const have = new Set(all.map((f) => `${f.rollId.toLowerCase()}:${f.index}`))
       const ids = new Set(all.map((f) => f.id))
       const sent: Record<string, string> = JSON.parse(getPref('driveFrames', '{}'))

@@ -62,6 +62,28 @@ function binaryToBytes(s: string) {
   return out
 }
 
+/** 촬영 정보가 든 앞부분의 끝 (그림 데이터가 시작하는 자리). 모양이 다르면 파일 끝.
+ *  그림 데이터까지 글자로 바꾸면 갤럭시에선 사진 한 장에 몇 초씩 걸린다 */
+function headEnd(data: Uint8Array) {
+  let at = 2
+  while (at + 4 <= data.length && data[at] === 0xff) {
+    if (data[at + 1] === 0xda) return at + 2
+    at += ((data[at + 2] << 8) | data[at + 3]) + 2
+  }
+  return data.length
+}
+const headBinary = (data: Uint8Array) => bytesToBinary(data.subarray(0, headEnd(data)))
+
+/** 앞부분만 새 촬영 정보로 바꾸고 그림 데이터는 그대로 붙인다 */
+function insertExif(exif: string, data: Uint8Array) {
+  const end = headEnd(data)
+  const head = binaryToBytes(piexif.insert(exif, bytesToBinary(data.subarray(0, end))))
+  const out = new Uint8Array(head.length + data.length - end)
+  out.set(head)
+  out.set(data.subarray(end), head.length)
+  return out
+}
+
 /** UTF-8로 인코딩한 바이트를 바이너리 문자열로 (한글 캡션용) */
 const utf8Binary = (s: string) => bytesToBinary(new TextEncoder().encode(s))
 const binaryUtf8 = (s: string) => new TextDecoder().decode(binaryToBytes(s))
@@ -140,10 +162,9 @@ export function scannerName(make?: string, model?: string, software?: string): s
 /** 메타데이터를 써 넣은 새 JPEG. JPEG가 아니면 원본 그대로. */
 export function writeMeta(data: Uint8Array, m: FrameMeta): Uint8Array {
   if (!isJpeg(data)) return data
-  const bin = bytesToBinary(data)
   let ex: Record<string, Record<number, unknown>>
   try {
-    ex = piexif.load(bin)
+    ex = piexif.load(headBinary(data))
   } catch {
     ex = { '0th': {}, Exif: {}, GPS: {}, Interop: {}, '1st': {}, thumbnail: null as never }
   }
@@ -176,13 +197,12 @@ export function writeMeta(data: Uint8Array, m: FrameMeta): Uint8Array {
     ex.GPS[G.GPSLongitude] = toDMS(m.point.longitude)
   }
   if (m.exposure) writeExposure(ex.Exif, E, m.exposure)
-  const out = piexif.insert(piexif.dump(ex), bin)
-  return binaryToBytes(out)
+  return insertExif(piexif.dump(ex), data)
 }
 
 /** 읽기 (테스트/확인용) */
 export function readMeta(data: Uint8Array) {
-  const ex = piexif.load(bytesToBinary(data))
+  const ex = piexif.load(headBinary(data))
   const I = piexif.ImageIFD, E = piexif.ExifIFD, G = piexif.GPSIFD
   const str = (v: unknown) => (typeof v === 'string' ? binaryUtf8(v).replace(/\0/g, '') : undefined)
   return {
@@ -250,11 +270,10 @@ export function withRotation(data: Uint8Array, turns: number): Uint8Array {
   const t = ((turns % 4) + 4) % 4
   if (!t || !isJpeg(data)) return data
   try {
-    const bin = bytesToBinary(data)
     let ex: Record<string, Record<number, unknown>>
-    try { ex = piexif.load(bin) } catch { ex = { '0th': {}, Exif: {}, GPS: {}, Interop: {}, '1st': {} } }
+    try { ex = piexif.load(headBinary(data)) } catch { ex = { '0th': {}, Exif: {}, GPS: {}, Interop: {}, '1st': {} } }
     ex['0th'] = { ...(ex['0th'] ?? {}), [piexif.ImageIFD.Orientation]: [1, 6, 3, 8][t] }
-    return binaryToBytes(piexif.insert(piexif.dump(ex), bin))
+    return insertExif(piexif.dump(ex), data)
   } catch {
     return data
   }
@@ -284,7 +303,7 @@ export function guessRollFromMeta(data: Uint8Array): { key: string; frame?: numb
 export function readPhotoInfo(data: Uint8Array): { date?: number; place?: string; point?: { latitude: number; longitude: number }; memo?: string; lab?: string; scanner?: string } {
   if (!isJpeg(data)) return {}
   try {
-    const ex = piexif.load(bytesToBinary(data))
+    const ex = piexif.load(headBinary(data))
     const I = piexif.ImageIFD, E = piexif.ExifIFD, G = piexif.GPSIFD
     const str = (v: unknown) => (typeof v === 'string' ? binaryUtf8(v).replace(/\0/g, '').trim() || undefined : undefined)
     const ucs = (v: unknown) => {

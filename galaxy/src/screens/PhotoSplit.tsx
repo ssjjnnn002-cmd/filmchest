@@ -67,7 +67,7 @@ function PhotoSplit({ photos, onCancel, onDone }: { photos: PickedFile[]; onCanc
           <Pressable key={i} onPress={() => { if (count > 1) setAssign((a) => { const n = a.slice(); n[i] = active; return n }) }}
             onLongPress={() => { if (count > 1) setAssign((a) => a.map((v, k) => (k >= i ? active : v))) }}
             style={{ width: cell, height: 92, borderRadius: 8, overflow: 'hidden', borderWidth: count > 1 ? 2 : 0, borderColor: colors[assign[i] % colors.length], backgroundColor: c.fill }}>
-            <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            <Image resizeMethod="resize" source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
             {count > 1 ? (
               <View style={{ position: 'absolute', top: 5, left: 5, width: 22, height: 22, borderRadius: 11, backgroundColor: colors[assign[i] % colors.length], alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{assign[i] + 1}</Text>

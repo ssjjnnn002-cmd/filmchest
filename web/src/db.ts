@@ -123,6 +123,15 @@ export const kept = (r: { deletedAt?: number }) => !r.deletedAt
 export const cameraKept = (c: { deletedAt?: number }) => !c.deletedAt
 const day = 24 * 60 * 60 * 1000
 
+/** 롤마다 사진이 몇 장인지. 사진(썸네일)은 읽지 않고 색인만 본다 */
+export async function frameCounts() {
+  const out = new Map<string, number>()
+  for (const id of await db.frames.orderBy('rollId').keys()) out.set(String(id), (out.get(String(id)) ?? 0) + 1)
+  return out
+}
+/** 모든 컷의 [롤 id, 컷 번호] (사진은 읽지 않는다) */
+export const frameSpots = async () => (await db.frames.orderBy('[rollId+index]').keys()) as unknown as [string, number][]
+
 /** 롤에 카메라 이름과 규격을 남긴다. 장비를 지워도 필름 기록은 이 값을 본다. */
 export async function rememberCamera(id: string) {
   const camera = await db.cameras.get(id)
@@ -176,7 +185,7 @@ export async function removeDoubleLoads() {
   for (const roll of loaded) {
     const first = firsts.find((f) => f.cameraId === roll.cameraId && f.filmId === roll.filmId && roll.loadedAt - f.loadedAt < 60_000)
     if (!first) { firsts.push(roll); continue }
-    if ((await db.frames.where('rollId').equals(roll.id).toArray()).length) continue
+    if (await db.frames.where('rollId').equals(roll.id).count()) continue
     await deleteRoll(roll.id)
     removed += 1
   }

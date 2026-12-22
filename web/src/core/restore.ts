@@ -73,7 +73,12 @@ export async function restorePhotos(files: File[]) {
 }
 
 /** 미리보기가 비어 있는 컷: 보관한 원본으로 다시 만든다 (예전에 아이폰 Safari에서 만들지 못한 것) */
-export async function repairThumbs() {
+let repaired: Promise<number> | undefined
+/** 켠 뒤 한 번만 (모든 사진을 훑는 일이라 1분마다 하면 끊긴다) */
+export function repairThumbs() {
+  return (repaired ??= repairAll().catch((e) => { repaired = undefined; throw e }))
+}
+async function repairAll() {
   let fixed = 0
   for (const f of await db.frames.filter((x) => !x.thumb).toArray()) {
     const original = await db.originals.get(f.id)

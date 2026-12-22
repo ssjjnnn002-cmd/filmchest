@@ -5,6 +5,7 @@ import { startFolderAutoBackup } from './core/folderBackup'
 import { isSampleMode } from './core/sampleMode'
 import { liveQuery } from 'dexie'
 import { App } from './App'
+import { boxFontLoaded } from './core/canister'
 import { db } from './db'
 import { setCustomFilms } from './core/films'
 import { applyTheme, getPref } from './platform'
@@ -89,17 +90,17 @@ if (isSampleMode()) {
   document.body.appendChild(badge)
 }
 // 예전 불러오기로 둘이 된 장비·롤(대소문자만 다른 id)을 하나로 합친다
-void import('./core/backupMerge').then(async (m) => m.dedupeCaseIds((await import('./db')).db as unknown as Parameters<typeof m.dedupeCaseIds>[0])).catch(() => {})
+window.setTimeout(() => {
+  void import('./core/backupMerge').then(async (m) => m.dedupeCaseIds((await import('./db')).db as unknown as Parameters<typeof m.dedupeCaseIds>[0])).catch(() => {})
+}, 3_000)
 
-// 필름 상자 그림은 글꼴이 있어야 바르게 그려진다 (그림을 한 번 만들면 다시 쓰므로 먼저 불러 둔다, 오래 걸리면 그냥 시작)
-const filmFont = Promise.all([
+// 필름 상자 그림 글꼴. 기다리지 않고 바로 그리고, 도착하면 상자만 다시 그린다
+void Promise.all([
   document.fonts.load("900 20px 'FilmBox Archivo'"),
   document.fonts.load("italic 900 20px 'FilmBox Archivo'"),
-]).catch(() => undefined)
-void Promise.race([filmFont, new Promise((r) => setTimeout(r, 2000))]).then(() => {
-  createRoot(document.getElementById('root')!).render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  )
-})
+]).then(boxFontLoaded).catch(() => {})
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)

@@ -213,5 +213,18 @@ describe('syncMerge', () => {
     const local = { id: 'a', note: '옛 메모', deletedAt: 5, thumb: 'blob' }
     const out = replaceRow(local, { id: 'a', title: '새' }, (v) => v === 'blob')
     expect(out).toEqual({ id: 'a', title: '새', thumb: 'blob' })
+    // 장수를 모르는 앱이 보낸 줄이면 장수는 남긴다
+    expect(replaceRow({ id: 'a', exposures: 24 }, { id: 'a' }, () => false)).toEqual({ id: 'a', exposures: 24 })
+    expect(replaceRow({ id: 'a', exposures: 24 }, { id: 'a', exposures: 36 }, () => false)).toEqual({ id: 'a', exposures: 36 })
+  })
+})
+
+describe('촬영 정보 쓰기', () => {
+  it('그림 데이터는 한 바이트도 바꾸지 않는다', () => {
+    const image = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) & 0xff)
+    const src = new Uint8Array([0xff, 0xd8, 0xff, 0xfe, 0, 4, 1, 2, 0xff, 0xda, ...image])
+    const out = writeMeta(src, { frame: 5, frameCount: 24, cameraModel: 'AE-1' })
+    expect(readMeta(out).model).toBe('AE-1')
+    expect(Array.from(out.subarray(out.length - image.length))).toEqual(Array.from(image))
   })
 })

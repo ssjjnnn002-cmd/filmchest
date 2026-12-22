@@ -10,7 +10,7 @@ import { rollTitle } from './core/display'
 import { rotatedFile } from './scan'
 import { restorePhotos } from './restore'
 import type { PickedFile } from './pick'
-import { b64ToBytes, bytesToB64, cameraPhotoBytes, folder, readBytes, saveCameraPhoto, writeBytes } from './files'
+import { b64ToBytes, bytesToB64, cameraPhotoBytes, cameraPhotoUri, folder, readBytes, saveCameraPhoto, writeBytes } from './files'
 import { importGear } from './gear'
 import { dedupeCaseIds, idCanon, remapRow } from './core/backupMerge'
 import { applyingRemote, getPref, readTombs, setPref, subscribe, writeTombs } from './store'
@@ -21,7 +21,24 @@ export const backupFileName = '필름함 백업.json'
 type Table = { toArray(): Promise<Record<string, unknown>[]>; get(id: string): Promise<Record<string, unknown> | undefined>; put(row: unknown): Promise<unknown>; delete(id: string): Promise<unknown> }
 const table = (t: typeof tables[number]) => (db as unknown as Record<string, Table>)[t]
 
-export async function exportAll(): Promise<Uint8Array> {
+// 카메라 사진 글자(base64)는 파일이 바뀔 때만 다시 만든다 (기록을 고칠 때마다 다시 만들면 화면이 멈춘다)
+const photoTexts = new Map<string, { stamp: string; text: string }>()
+async function photoText(id: string) {
+  const stamp = cameraPhotoUri(id)
+  if (!stamp) return undefined
+  const hit = photoTexts.get(id)
+  if (hit?.stamp === stamp) return hit.text
+  const bytes = await cameraPhotoBytes(id)
+  if (!bytes) return undefined
+  const text = bytesToB64(bytes)
+  photoTexts.set(id, { stamp, text })
+  return text
+}
+
+export async function exportAll(): Promise<Uint8Array> { return new TextEncoder().encode(await exportText()) }
+
+/** 기록 전체를 글자로 */
+export async function exportText(): Promise<string> {
   const data: Record<string, unknown[]> = {}
   for (const t of tables) {
     // 휴지통 줄도 함께 보낸다 (다른 기기에서도 휴지통에 들어가게)
@@ -31,13 +48,13 @@ export async function exportAll(): Promise<Uint8Array> {
   for (const t of ['cameras', 'lenses', 'filters'] as const) {
     for (const row of data[t] as { id: string; hasPhoto?: boolean; deletedAt?: number }[]) {
       if (!row.hasPhoto || row.deletedAt) continue
-      const bytes = await cameraPhotoBytes(row.id).catch(() => undefined)
-      if (bytes) photos[row.id] = bytesToB64(bytes)
+      const text = await photoText(row.id).catch(() => undefined)
+      if (text) photos[row.id] = text
     }
   }
   const deleted = pruneTombs(readTombs())
   const file = { kind: 'filmchest-backup-web', version: 2, savedAt: new Date().toISOString(), data, photos, deleted }
-  return new TextEncoder().encode(JSON.stringify(file))
+  return JSON.stringify(file)
 }
 
 /** 받은 기록을 합친다 (core/syncMerge 규칙, 웹과 같음): 더 최근에 고친 줄이 이기고, 지움 표시가 있으면 지운다.

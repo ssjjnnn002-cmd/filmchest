@@ -5,11 +5,12 @@ import { Text } from '../text'
 import { db, kept } from '../data'
 import { useLiveQuery } from '../store'
 import { useNav } from '../App'
-import type { Roll } from '../core/types'
+import { isSelfDev, type Roll } from '../core/types'
 import { Btn, Empty, Footnote, Group, Row, RowText, Section, Sub } from '../kit'
 import { Icon } from '../icons'
 import { GlassBtn, Page } from '../page'
 import { Confirm, Sheet } from '../overlay'
+import { keepZips } from '../files'
 import { pickFiles } from '../pick'
 import { RollRow } from '../RollRow'
 import { useTheme } from '../theme'
@@ -28,6 +29,8 @@ export function Pending() {
   const archiveChoice = useArchiveChoice()
   const [clearQueue, setClearQueue] = useState(false)
   const atLab = rolls.filter((r) => r.status === 'atLab')
+  // 자가현상은 맡긴 롤과 따로 묶는다
+  const developing = [{ title: '현상 맡김', rolls: atLab.filter((r) => !isSelfDev(r)) }, { title: '자가현상', rolls: atLab.filter(isSelfDev) }].filter((g) => g.rolls.length)
   const finished = rolls.filter((r) => r.status === 'finished')
 
   return (
@@ -63,12 +66,12 @@ export function Pending() {
           <Icon name="zip" size={24} color={c.safelight} /><RowText color={c.safelight}>zip 파일 열기</RowText>
         </Row>
       </Group>
-      <View style={{ marginTop: 8 }}><Footnote>현상소에서 받은 zip을 고르세요. 사진 여러 장을 골라도 돼요.</Footnote></View>
+      <View style={{ marginTop: 8 }}><Footnote>현상소에서 받은 zip을 고르세요. 사진 여러 장을 골라도 돼요. 다 고른 뒤 '선택'을 눌러야 들어와요.</Footnote></View>
 
-      {atLab.length > 0 ? (
-        <Section title={`현상 맡김 · ${atLab.length}`}>
+      {developing.map((g) => (
+        <Section key={g.title} title={`${g.title} · ${g.rolls.length}`}>
           <Group>
-            {atLab.map((r) => (
+            {g.rolls.map((r) => (
               // 옆에 두면 이름이 잘려서 버튼은 아래에 넓게 (아이폰·웹과 같음)
               <Row key={r.id} static>
                 <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
@@ -79,7 +82,7 @@ export function Pending() {
             ))}
           </Group>
         </Section>
-      ) : null}
+      ))}
 
       {finished.length > 0 ? (
         <Section title={`촬영 완료 · ${finished.length}`}>
@@ -89,7 +92,7 @@ export function Pending() {
               <Row key={r.id} static>
                 <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
                   <Pressable onPress={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /></Pressable>
-                  <Btn label="현상소 고르기" kind="soft" size="small" block onPress={() => setDropOff(r)} />
+                  <Btn label="현상 방법 고르기" kind="soft" size="small" block onPress={() => setDropOff(r)} />
                 </View>
               </Row>
             ))}
@@ -103,13 +106,6 @@ export function Pending() {
       {archiveChoice.sheets}
     </Page>
   )
-}
-
-/** 대기열 zip은 앱을 다시 켜도 남도록 앱 폴더로 옮겨 둔다 (웹은 IndexedDB에 넣는다) */
-async function keepZips(files: { uri: string; name: string; size?: number; mimeType?: string }[]) {
-  const { copyIn } = await import('../files')
-  const { uid } = await import('../core/types')
-  return Promise.all(files.map(async (f) => ({ ...f, uri: await copyIn(f.uri, 'zip-queue', `${uid()}.zip`) })))
 }
 
 export function ScanButton({ rollId, label = '스캔 불러오기', big, wide, row }: { rollId: string; label?: string; big?: boolean; wide?: boolean; row?: boolean }) {

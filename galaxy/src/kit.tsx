@@ -10,7 +10,7 @@ import { TextInput } from './textInput'
 import { Icon } from './icons'
 import { watchWork } from './core/work'
 import { useTheme } from './theme'
-import { statusName, type Camera, type FilmFormat, type RollStatus, filmPack } from './core/types'
+import { SELF_DEV, statusName, type Camera, type FilmFormat, type RollStatus, filmPack } from './core/types'
 import { formatInfo } from './core/types'
 import type { FilmStock } from './core/films'
 import { canisterShots } from './canisterShots'
@@ -254,12 +254,12 @@ const statusTone: Record<RollStatus, 'safelight' | 'warn' | 'blue' | 'good'> = {
   loaded: 'safelight', finished: 'warn', atLab: 'blue', imported: 'good',
 }
 /** .status */
-export function StatusBadge({ status }: { status: RollStatus }) {
+export function StatusBadge({ status, lab }: { status: RollStatus; lab?: string }) {
   const c = useTheme()
   const color = c[statusTone[status]]
   return (
     <View style={{ borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: `${color}26` }}>
-      <Text numberOfLines={1} style={{ color, fontSize: 11, fontWeight: '600' }}>{statusName[status]}</Text>
+      <Text numberOfLines={1} style={{ color, fontSize: 11, fontWeight: '600' }}>{status === 'atLab' && lab === SELF_DEV ? SELF_DEV : statusName[status]}</Text>
     </View>
   )
 }

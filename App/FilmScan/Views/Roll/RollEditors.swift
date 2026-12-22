@@ -10,7 +10,7 @@ private struct RollFrames {
 
     init(_ roll: RollItem) {
         let scanned = (roll.frames ?? []).map(\.index).max() ?? 0
-        count = max(1, roll.frameCount ?? (scanned > 0 ? scanned : roll.format.nominalFrameCount))
+        count = max(1, roll.frameCount ?? (scanned > 0 ? scanned : roll.shotCapacity))
         timeline = FrameTimeline.build(roll: roll.coreRoll(), frameCount: count)
     }
     func date(_ n: Int) -> Date? { n >= 1 && n <= timeline.count ? timeline[n - 1].date : nil }
@@ -274,7 +274,7 @@ struct PlaceEditView: View {
 }
 
 
-/// 현상소 고르기
+/// 현상 방법 고르기 (현상소에 맡김 / 자가현상)
 struct LabDropOffView: View {
     let roll: RollItem
 
@@ -292,17 +292,17 @@ struct LabDropOffView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("현상소") {
+                Section("현상") {
                     LabField(lab: $lab)
-                    Button("가까운 현상소 찾기", systemImage: "map") { showNearby = true }
+                    if lab != SelfDev.name { Button("가까운 현상소 찾기", systemImage: "map") { showNearby = true } }
                 }
                 Section {
-                    DatePicker("맡긴 날", selection: $date, displayedComponents: .date)
+                    DatePicker(lab == SelfDev.name ? "현상한 날" : "맡긴 날", selection: $date, displayedComponents: .date)
                 }
             }
             .filmForm()
             .filmKeyboard()
-            .navigationTitle("현상소 고르기")
+            .navigationTitle("현상 방법 고르기")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

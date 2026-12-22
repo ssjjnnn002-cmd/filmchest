@@ -8,7 +8,7 @@ import { FilmPicker } from '../FilmPickGrid'
 import type { Roll } from '../core/types'
 import { formatInfo, uid } from '../core/types'
 import { allFilms, filmById, filmDisplayName, popularFilms } from '../core/films'
-import { hasExpiredLot, lotToUse, stockCount } from '../core/filmStock'
+import { hasExpiredLot, lotShots, lotToUse, stockCount } from '../core/filmStock'
 import { lensesFor } from '../core/lenses'
 import { Btn, CameraCover, Canister, Chip, DateInput, Field, Footnote, Group, Row, RowText, Section, Select, Toggle } from '../kit'
 import { Confirm, Sheet, SheetBtn } from '../overlay'
@@ -16,6 +16,7 @@ import { currentPlace, locationAvailable, weatherAt } from '../platform'
 import { useTheme } from '../theme'
 import { Icon } from '../icons'
 import { CameraEdit } from './CameraEdit'
+import { ShotsField } from './Editors'
 import { CustomFilmEdit } from './CustomFilmEdit'
 
 export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: string; onClose: (loaded?: Roll) => void }) {
@@ -68,6 +69,11 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
   const lots = useLiveQuery(() => db.filmLots.toArray(), []) ?? []
   const expired = !!film && hasExpiredLot(lots, film.id)
   const stock = film ? stockCount(lots, film.id) : 0
+  // 장수: 뺄 재고에 적힌 장수가 먼저, 없으면 규격 기본값. 직접 고르면 그 값
+  const [shotsPick, setShotsPick] = useState<number>()
+  const camFormat = camera?.format ?? '135'
+  const shots = shotsPick ?? lotShots(film ? lotToUse(lots, film.id, camFormat) : undefined, camFormat)
+  useEffect(() => setShotsPick(undefined), [filmId, camFormat])
   const [confirmExpired, setConfirmExpired] = useState(false)
   const [addingCamera, setAddingCamera] = useState(false)
 
@@ -97,9 +103,10 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
       lensId: lens?.id, filmId: film.id, shotISO, status: 'loaded', loadedAt: today ? start : now,
       days: today ? [{ id: uid(), startedAt: start, startFrame: 1 }] : [], locations: [], favorite: false, isArchive: false,
     }
+    if (shots) roll.exposures = shots
     await db.rolls.add(roll)
     // 재고가 있으면 1롤 뺀다
-    const lot = lotToUse(lots, film.id, camera.format)
+    const lot = lotToUse(lots, film.id, camera.format, shots)
     if (lot) {
       await db.filmLots.update(lot.id, { count: lot.count - 1 })
       // 빈티지 필름: 그 재고의 유통기한을 롤에 남긴다 (웹·아이폰과 같음)
@@ -179,6 +186,7 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
                 <Btn label="+" size="small" disabled={!film} onPress={() => setPush(Math.min(3, push + 1))} />
               </View>
             </View>
+            <ShotsField format={camFormat} value={shots} onChange={setShotsPick} />
             <Toggle label="오늘을 촬영일로 설정하기" value={today} onChange={setToday} />
             {today ? <Field label="날짜"><DateInput value={startAt} max={Date.now()} onChange={setStartAt} /></Field> : null}
           </Group>

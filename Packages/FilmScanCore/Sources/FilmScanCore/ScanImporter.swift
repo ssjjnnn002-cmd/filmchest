@@ -39,7 +39,8 @@ public enum ScanImporter {
 
     /// zip을 풀어 이미지들을 촬영 순서대로 정렬해 돌려준다.
     /// - Parameter workingDirectory: 비어 있는 작업 폴더. 없으면 임시 폴더를 만든다.
-    public static func importZip(at zipURL: URL, workingDirectory: URL? = nil) throws -> ScanImportResult {
+    public static func importZip(at zipURL: URL, workingDirectory: URL? = nil,
+                                 progress: (@Sendable (Int, Int) -> Void)? = nil) throws -> ScanImportResult {
         let archive = try ZipArchive(url: zipURL)
         let fm = FileManager.default
         let workDir = workingDirectory ?? fm.temporaryDirectory
@@ -56,6 +57,7 @@ public enum ScanImporter {
             let dest = workDir.appendingPathComponent(String(format: "%05d.%@", i, ext))
             try archive.extract(entry, to: dest)
             extracted.append((entry, dest))
+            progress?(i + 1, imageEntries.count)
         }
 
         // 폴더 + 포맷별로 묶기
@@ -122,7 +124,8 @@ public extension ScanImportResult {
 
 public extension ScanImporter {
     /// 낱장 이미지들을 작업 폴더로 복사하고 파일명 순으로 정렬한다
-    static func importFiles(_ urls: [URL], workingDirectory: URL? = nil) throws -> ScanImportResult {
+    static func importFiles(_ urls: [URL], workingDirectory: URL? = nil,
+                            progress: (@Sendable (Int, Int) -> Void)? = nil) throws -> ScanImportResult {
         let fm = FileManager.default
         let workDir = workingDirectory ?? fm.temporaryDirectory
             .appendingPathComponent("filmscan-\(UUID().uuidString)", isDirectory: true)
@@ -136,6 +139,7 @@ public extension ScanImporter {
             try fm.copyItem(at: url, to: dest)
             let size = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? UInt64) ?? 0
             frames.append(ScanFrame(index: i + 1, originalName: url.lastPathComponent, fileURL: dest, size: size))
+            progress?(i + 1, images.count)
         }
         return ScanImportResult(set: ScanSet(label: "사진 \(frames.count)장", frameList: frames), workingDirectory: workDir)
     }

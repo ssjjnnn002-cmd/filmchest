@@ -64,7 +64,7 @@ export function FilmStrip({ roll, frames, onSelect }: { roll: Roll; frames: Fram
                 // 돌린 사진은 돌린 채로 칸을 채운다
                 const t = (((f.rotation ?? 0) % 4) + 4) % 4
                 const side = t % 2 === 1
-                return <Image source={{ uri: f.thumb }} resizeMode="cover"
+                return <Image resizeMethod="resize" source={{ uri: f.thumb }} resizeMode="cover"
                   style={t ? { position: 'absolute', width: side ? h : w, height: side ? w : h, left: (w - (side ? h : w)) / 2, top: (h - (side ? w : h)) / 2, transform: [{ rotate: `${t * 90}deg` }] }
                     : { width: '100%', height: '100%' }} />
               })() : null}
@@ -235,7 +235,7 @@ export function FrameViewer({ frames, start, onClose, showInfo }: { frames: Fram
                 ['렌즈', infoLens ? `${infoLens.brand} ${infoLens.model}` : infoCamera?.fixedLens],
                 ['필름', rollFilmName(roll)],
                 ['노출', shot ? exposureText(shot) : undefined],
-                ['현상소', roll.lab],
+                ['현상', roll.lab],
               ] as [string, string | undefined][]).filter(([, v]) => v && v.trim()).map(([k, v]) => (
                 <View key={k} style={{ flexDirection: 'row', gap: 12 }}>
                   <Text style={{ width: 52, color: 'rgba(255,255,255,0.6)', fontSize: 14 }}>{k}</Text>

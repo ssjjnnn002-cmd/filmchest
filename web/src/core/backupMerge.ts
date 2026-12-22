@@ -31,18 +31,19 @@ interface TableLike { toArray(): Promise<Row[]>; put(row: unknown): Promise<unkn
 /** 이미 둘로 늘어난 것(대소문자만 다른 id)을 하나로 합친다. 사진이 붙은 롤·쓰이는 장비를 남긴다 */
 export async function dedupeCaseIds(db: Record<string, TableLike>) {
   const replaced = new Map<string, string>()
-  const frames = (await db.frames.toArray()) as Row[]
-  const rolls = (await db.rolls.toArray()) as Row[]
-  const used = new Set<string>([
-    ...frames.map((f) => String(f.rollId)),
-    ...rolls.flatMap((r) => [r.cameraId, r.lensId].filter((x): x is string => typeof x === 'string')),
-  ])
+  // 겹친 것이 있을 때만 읽는다 (사진 목록까지 매번 읽으면 켤 때 느려진다)
+  let known: Set<string> | undefined
+  const usedIds = async () => (known ??= new Set<string>([
+    ...((await db.frames.toArray()) as Row[]).map((f) => String(f.rollId)),
+    ...((await db.rolls.toArray()) as Row[]).flatMap((r) => [r.cameraId, r.lensId].filter((x): x is string => typeof x === 'string')),
+  ]))
   for (const t of TABLES) {
     const rows = await db[t].toArray()
     const groups = new Map<string, Row[]>()
     for (const r of rows) if (typeof r.id === 'string') groups.set(r.id.toLowerCase(), [...(groups.get(r.id.toLowerCase()) ?? []), r])
     for (const list of groups.values()) {
       if (list.length < 2) continue
+      const used = await usedIds()
       const keep = list.find((r) => used.has(String(r.id))) ?? list[0]
       // 내용은 정보가 더 많은 쪽을 기준으로 하고, 빈 칸만 다른 쪽에서 채운다
       // (사진으로 되살린 빈 롤 '필름 알 수 없음'이 진짜 기록을 덮지 않게)

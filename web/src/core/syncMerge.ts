@@ -53,9 +53,12 @@ export function tombKills(t: Tombs, table: string, row: Row): boolean {
   return at !== undefined && at >= rowTime(row)
 }
 
+/** 이 칸을 아직 모르는 앱(예전 버전·아이폰)이 보낸 줄에는 빠져 있다. 지운 것이 아니므로 이 기기 값을 남긴다 */
+const newFields = new Set(['exposures'])
+
 /** 받은 줄로 바꿀 때 이 기기에만 있는 값(썸네일 같은 Blob·바이트)만 남긴다.
  *  받은 줄에서 빠진 칸(지운 메모, 되돌린 휴지통)은 그대로 빠진다 */
 export function replaceRow(local: Row | undefined, remote: Row, keepLocal: (v: unknown) => boolean): Row {
-  const kept = Object.fromEntries(Object.entries(local ?? {}).filter(([k, v]) => !(k in remote) && keepLocal(v)))
+  const kept = Object.fromEntries(Object.entries(local ?? {}).filter(([k, v]) => !(k in remote) && (keepLocal(v) || (newFields.has(k) && v !== undefined))))
   return { ...kept, ...remote }
 }

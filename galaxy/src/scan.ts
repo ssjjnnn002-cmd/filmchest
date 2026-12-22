@@ -4,13 +4,13 @@ import { db } from './data'
 import type { Camera, Frame, Lens, Original, Roll } from './core/types'
 import { cameraAt, lensIdAt, uid } from './core/types'
 import { buildTimeline } from './core/timeline'
-import { formatFamily, group, isScanImage, isZipFile, readZip, type ScanResult, type ScanSet } from './core/zip'
+import { formatFamily, group, isScanImage, isZipFile, readZip, type ReadProgress, type ScanResult, type ScanSet, type Unpacked } from './core/zip'
 import { readScanner, withRotation, writeMeta } from './core/exif'
 import { webTool } from './webTools'
 import { b64ToBytes, bytesToB64 } from './files'
 import { filmById } from './core/films'
 import { meterShotAt } from './core/meter'
-import { clearFolder, readBytes, removeFile, writeBytes } from './files'
+import { clearFolder, fileSize, readBytes, readHead, removeFile, writeBytes } from './files'
 import type { PickedFile } from './pick'
 import { thumbOf } from './restore'
 
@@ -23,13 +23,18 @@ const mime = (type: string) =>
   type === 'png' ? 'image/png' : type === 'tif' || type === 'tiff' ? 'image/tiff' : type === 'heic' ? 'image/heic' : 'image/jpeg'
 
 /** 낱장 파일들 (zip이 섞여 있으면 zip 우선) */
-export async function readFiles(list: PickedFile[]): Promise<ScanResult> {
+export async function readFiles(list: PickedFile[], onProgress?: ReadProgress): Promise<ScanResult> {
   const zip = list.find((f) => isZipFile({ name: f.name, type: f.mimeType })) ?? (
     list.length === 1 && !(list[0].mimeType ?? '').startsWith('image/') && !isScanImage(list[0].name) ? list[0] : undefined
   )
-  if (zip) return readZip(await readBytes(zip.uri))
+  if (zip) return readZip(await readBytes(zip.uri), onProgress)
   const images = list.filter((f) => isScanImage(f.name) || (f.mimeType ?? '').startsWith('image/'))
-  const files = await Promise.all(images.map(async (f) => ({ name: f.name, uri: f.uri, ...(await readBytes(f.uri).then((d) => ({ head: d.slice(0, 256 * 1024), size: d.byteLength }))) })))
+  const files: Unpacked[] = []
+  for (const [i, f] of images.entries()) {
+    files.push({ name: f.name, uri: f.uri, head: readHead(f.uri), size: fileSize(f.uri) })
+    onProgress?.({ done: i + 1, total: images.length })
+    if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0)) // 진행 상황이 화면에 그려질 틈
+  }
   if (files.length === 0) throw new Error('사진 파일이 없어요.')
   return group(files)
 }
@@ -62,6 +67,7 @@ export async function importScans(
   const sizes = new Map<string, number>()
 
   for (const f of files) {
+    await new Promise((r) => setTimeout(r, 0)) // 화면(암실 효과·진행 숫자)이 움직일 틈
     const info = timeline[f.index - 1]
     const data = writeMeta(await readBytes(f.uri), {
       frame: f.index,

@@ -379,7 +379,7 @@ enum WebFormat {
             ])
         }
         let lots: [[String: Any]] = all(FilmLotItem.self).map { x in clean([
-            "id": id(x.id), "filmId": x.filmStockID, "format": x.formatRaw, "count": x.count, "lowAt": x.lowAt, "storage": x.storageRaw,
+            "id": id(x.id), "filmId": x.filmStockID, "format": x.formatRaw, "count": x.count, "exposures": x.exposures, "lowAt": x.lowAt, "storage": x.storageRaw,
             "expiresAt": ms(x.expiresAt), "purchasedAt": ms(x.purchasedAt), "price": x.price, "seller": x.seller, "createdAt": ms(x.createdAt), "updatedAt": ms(x.updatedAt),
             "storagePlace": x.storagePlace,
         ]) }
@@ -399,7 +399,7 @@ enum WebFormat {
             "days": r.shootingDays.map { clean(["id": id($0.id), "startedAt": ms($0.startedAt), "startFrame": $0.startFrame]) },
             "locations": r.locations.map { l in clean(["id": id(l.id), "startFrame": l.startFrame, "name": l.name,
                                                        "point": l.point.flatMap(encodable), "memo": l.memo, "weather": l.weather.flatMap(encodable)]) },
-            "lab": r.labName, "filmExpiresAt": ms(r.filmExpiresAt), "droppedAt": ms(r.droppedOffAt), "scanner": r.scannerName, "importedAt": ms(r.importedAt),
+            "lab": r.labName, "exposures": r.exposures, "filmExpiresAt": ms(r.filmExpiresAt), "droppedAt": ms(r.droppedOffAt), "scanner": r.scannerName, "importedAt": ms(r.importedAt),
             "frameCount": r.frameCount, "note": r.note, "title": r.customTitle, "noteInList": r.noteInList ? true : nil, "tags": r.tags, "favorite": r.isFavorite, "isArchive": r.isArchive,
             "coverIndex": r.coverFrameIndex, "scanW": r.scanPixelWidth, "scanH": r.scanPixelHeight, "scanFormat": r.scanFormat,
             "scanBytes": r.scanBytes, "deletedAt": ms(r.deletedAt), "updatedAt": ms(r.updatedAt),
@@ -504,6 +504,8 @@ enum WebFormat {
             let x = lots.first { $0.id == uid } ?? { let n = FilmLotItem(filmStockID: ""); n.id = uid; context.insert(n); return n }()
             x.updatedAt = date(r["updatedAt"])
             x.filmStockID = str(r, "filmId") ?? ""; x.formatRaw = str(r, "format") ?? x.formatRaw; x.count = int(r, "count") ?? 0
+            // 예전 버전이 보낸 줄에는 장수가 없다. 지운 것이 아니므로 이 기기 값을 남긴다 (웹 syncMerge와 같음)
+            x.exposures = int(r, "exposures") ?? x.exposures
             x.lowAt = int(r, "lowAt") ?? 1; x.storageRaw = str(r, "storage") ?? x.storageRaw; x.expiresAt = date(r["expiresAt"])
             x.storagePlace = str(r, "storagePlace")
             x.purchasedAt = date(r["purchasedAt"]); x.price = str(r, "price"); x.seller = str(r, "seller")
@@ -554,7 +556,7 @@ enum WebFormat {
                                        point: decodable(GeoPoint.self, l["point"]), memo: l["memo"] as? String,
                                        weather: decodable(WeatherNote.self, l["weather"]))
             }
-            x.labName = str(r, "lab"); x.filmExpiresAt = date(r["filmExpiresAt"]); x.droppedOffAt = date(r["droppedAt"]); x.scannerName = str(r, "scanner")
+            x.labName = str(r, "lab"); x.exposures = int(r, "exposures") ?? x.exposures; x.filmExpiresAt = date(r["filmExpiresAt"]); x.droppedOffAt = date(r["droppedAt"]); x.scannerName = str(r, "scanner")
             x.importedAt = date(r["importedAt"]); x.frameCount = int(r, "frameCount") ?? x.frameCount; x.note = str(r, "note"); x.customTitle = str(r, "title"); x.noteInList = r["noteInList"] as? Bool ?? false
             x.tags = r["tags"] as? [String] ?? []; x.isFavorite = r["favorite"] as? Bool ?? false; x.isArchive = r["isArchive"] as? Bool ?? false
             x.coverFrameIndex = int(r, "coverIndex"); x.scanPixelWidth = int(r, "scanW") ?? x.scanPixelWidth

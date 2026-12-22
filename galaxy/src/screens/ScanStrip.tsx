@@ -22,7 +22,7 @@ export function ScanStrip({ files }: { files: ScanFile[] }) {
         renderItem={({ item, index }) => (
           <Pressable onPress={() => setOpen(index)} style={{ alignItems: 'center', gap: 3 }}>
             {viewable(item.type)
-              ? <Image source={{ uri: get(index) }} style={{ width: 96, height: 66, borderRadius: 6 }} resizeMode="cover" />
+              ? <Image resizeMethod="resize" source={{ uri: get(index) }} style={{ width: 96, height: 66, borderRadius: 6 }} resizeMode="cover" />
               : <View style={{ width: 96, height: 66, borderRadius: 6, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: c.edgeInk, fontSize: 11 }}>{item.type.toUpperCase()}</Text></View>}
             <Text style={{ color: c.edgeInk, fontSize: 11 }}>{index + 1}</Text>
           </Pressable>

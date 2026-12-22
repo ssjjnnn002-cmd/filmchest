@@ -189,6 +189,8 @@ export interface FilmLot {
   filmId: string
   format: FilmFormat
   count: number
+  /** 한 롤이 몇 장짜리인지 (24·36…). 없으면 규격 기본값 */
+  exposures?: number
   lowAt: number
   storage: FilmStorage
   /** 보관 장소를 직접 적었을 때 (storage === 'custom') */
@@ -246,7 +248,10 @@ export interface Roll {
   finishedAt?: number
   days: ShootingDay[]
   locations: LocationSegment[]
+  /** 현상소 이름. 직접 현상했으면 SELF_DEV */
   lab?: string
+  /** 몇 장짜리 필름인지 (24·36…). 없으면 규격 기본값 */
+  exposures?: number
   /** 장착한 필름의 유통기한 (빈티지 필름이면 얼마나 지났는지 보려고). 재고에서 장착하면 그 재고 값 */
   filmExpiresAt?: number
   droppedAt?: number
@@ -327,6 +332,16 @@ export function formatFamily(f: FilmFormat): { sort: string; title: string } {
   return p === 'roll' ? { sort: '1', title: '120' } : p === 'cartridge' ? { sort: '2', title: '110' }
     : p === 'sheet' ? { sort: '3', title: '시트 필름' } : p === 'instant' ? { sort: '4', title: '인스턴트' } : { sort: '0', title: '35mm' }
 }
+
+/** 자가현상은 현상소 칸에 이 이름으로 적는다 (다른 기기·통계·검색·사진 정보에서도 그대로 보이게) */
+export const SELF_DEV = '자가현상'
+export const isSelfDev = (r: { lab?: string }) => r.lab === SELF_DEV
+
+/** 이 롤이 몇 장짜리인지: 적어 둔 장수, 없으면 규격 기본값 */
+export const rollShots = (r: Pick<Roll, 'exposures'>, format: FilmFormat) => r.exposures || formatInfo[format].count
+/** 장수 고르기 추천 (규격에 따라 나오는 장수가 하나면 없음) */
+export const shotChoices = (format: FilmFormat): number[] =>
+  format === '135' ? [12, 24, 27, 36] : format === '135-half' ? [24, 48, 54, 72] : format === '110' ? [12, 24] : []
 
 export const statusName: Record<RollStatus, string> = {
   loaded: '촬영 중',

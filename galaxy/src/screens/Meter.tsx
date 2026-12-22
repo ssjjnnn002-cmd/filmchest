@@ -30,7 +30,7 @@ export function Meter({ roll, onClose, onEnd }: { roll: Roll; onClose: () => voi
         short: film ? film.name.replace(/\s*\d+$/, '') : 'FILM',
         iso: roll.shotISO ?? film?.iso ?? 400,
         format: format.startsWith('120') ? '120' : '135',
-        frames: framesPerRoll[format] ?? 36,
+        frames: roll.exposures || (framesPerRoll[format] ?? 36),
         color: film?.style.band ?? '#f0b43a',
       },
       prewind: cam?.prewind ?? null,

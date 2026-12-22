@@ -110,7 +110,7 @@ export function ArchiveImport({ onClose, presetFile, presetFiles, stepLabel, onS
         </Empty>
       ) : (
         <>
-          <Section title="사진" foot={presetFile ? '사진을 보고 카메라와 필름을 채워 주세요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요. 닫아도 대기열에 남아요.' : '파일명 순서대로 컷 번호가 붙어요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요.'}>
+          <Section title="사진" foot={presetFile ? '사진을 보고 카메라와 필름을 채워 주세요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요. 닫아도 대기열에 남아요.' : '다 고른 뒤 \'선택\'을 눌러야 들어와요. 파일명 순서대로 컷 번호가 붙어요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요.'}>
             <Group>
               {presetFile || presetFiles?.length ? (
                 <Row static><RowText>{presetFile ? presetFile.name : `공유한 사진 ${presetFiles!.length}장`}</RowText></Row>

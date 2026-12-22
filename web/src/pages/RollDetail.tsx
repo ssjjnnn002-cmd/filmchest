@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, deleteRoll } from '../db'
 import { useNav } from '../App'
-import { cameraAt, cameraHistoryText, expiredSince, expiryLine, formatInfo, weatherText, type Camera, type FilmFormat, type LocationSegment, type MeterShot, type Roll, type ShootingDay } from '../core/types'
+import { cameraAt, cameraHistoryText, expiredSince, expiryLine, isSelfDev, rollShots, weatherText, type Camera, type FilmFormat, type LocationSegment, type MeterShot, type Roll, type ShootingDay } from '../core/types'
 import { exposureText, meterFrameTitle, meterProgress, meterShotsByOrder, shotRowMeta } from '../core/meter'
 import { ManualRecord, RollShotEdit } from './ManualRecord'
 import { features } from '../core/features'
 import { RollGalleryButton } from '../ui/GallerySave'
 import { CameraCover, Canister, cameraName, Confirm, Sheet, toInputDate, GlassGroup, Icon, PageHeader, StatusBadge, bytesText, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations } from '../ui/common'
-import { DayEdit, LabDropOff, LabField, LensChangeEdit, PlaceEdit, rememberLab } from './Editors'
+import { DayEdit, LabDropOff, LabField, LensChangeEdit, PlaceEdit, rememberLab, ShotsField } from './Editors'
 import { RollProjects } from './Projects'
 import { CustomFilmEdit } from './CustomFilmEdit'
 import { FilmPicker } from '../ui/FilmPicker'
@@ -57,6 +57,7 @@ export function RollDetail({ id }: { id: string }) {
   const [allShots, setAllShots] = useState(false)
   const [labEdit, setLabEdit] = useState(false)
   const [expiryEdit, setExpiryEdit] = useState(false)
+  const [shotsEdit, setShotsEdit] = useState(false)
   const [confirmReverse, setConfirmReverse] = useState(false)
 
   if (!roll) return null
@@ -66,7 +67,7 @@ export function RollDetail({ id }: { id: string }) {
   const noShots = !(roll.meterShots?.length)
   const locs = sortedLocations(roll)
   // 컷 수: 스캔 장 수, 없으면 필름 규격 (범위 표시에)
-  const total = roll.frameCount ?? formatInfo[rollCameraFormat(camera, roll)].count
+  const total = roll.frameCount ?? rollShots(roll, rollCameraFormat(camera, roll))
   const days = resolvedDays(roll.days, total)
   const dayRange = (d: ShootingDay) => {
     const i = days.findIndex((x) => x.id === d.id)
@@ -100,7 +101,8 @@ export function RollDetail({ id }: { id: string }) {
                 <div className="menu">
                   <button className="row" onClick={() => { setMoreMenu(false); setPickCamera(true) }}><MenuIcon name="camera" />카메라 바꾸기</button>
                   <button className="row" onClick={() => { setMoreMenu(false); if (roll.status === 'loaded' && roll.cameraId) setAskFilm(true); else setPickFilm(true) }}><MenuIcon name="film" />필름 바꾸기</button>
-                  <button className="row" onClick={() => { setMoreMenu(false); setLabEdit(true) }}><MenuIcon name="building" />현상소 수정</button>
+                  <button className="row" onClick={() => { setMoreMenu(false); setLabEdit(true) }}><MenuIcon name="building" />현상 수정</button>
+                  <button className="row" onClick={() => { setMoreMenu(false); setShotsEdit(true) }}><MenuIcon name="film" />필름 장수</button>
                   <button className="row" onClick={() => { setMoreMenu(false); setExpiryEdit(true) }}><MenuIcon name="calendar" />필름 유통기한</button>
                   {(roll.frameCount ?? 0) > 1 && <button className="row" onClick={() => { setMoreMenu(false); setConfirmReverse(true) }}><MenuIcon name="sort" />컷 순서 뒤집기</button>}
                   <button className="row danger" onClick={() => { setMoreMenu(false); setConfirm(true) }}><MenuIcon name="trash" />롤 삭제</button>
@@ -116,7 +118,7 @@ export function RollDetail({ id }: { id: string }) {
       <div style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '0 16px 12px' }}>
         <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={94} />
         <div style={{ display: 'grid', gap: 3, minWidth: 0, justifyItems: 'start' }}>
-          <StatusBadge status={roll.status} />
+          <StatusBadge status={roll.status} lab={roll.lab} />
           <h2 style={{ fontSize: 22, fontWeight: 700 }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ISO ${roll.shotISO}` : ''}</h2>
           <span>{cameraName(camera, roll)}</span>
           {cameraHistoryText(roll) && <span className="sub">{cameraHistoryText(roll)}</span>}
@@ -125,6 +127,7 @@ export function RollDetail({ id }: { id: string }) {
               {lens ? `${lens.brand} ${lens.model}` : camera?.fixedLens || roll.cameraFixedLens}
             </span>
           )}
+          {!!roll.exposures && <span className="sub">{roll.exposures}장 필름</span>}
           <span className="sub">{dateRangeText(roll)}</span>
           {/* 빈티지 필름: 유통기한이 얼마나 지났는지 */}
           {roll.filmExpiresAt && (
@@ -136,8 +139,8 @@ export function RollDetail({ id }: { id: string }) {
 
       {/* 다음에 할 일을 맨 위에: 상세 기록 / 현상소 고르기 / 스캔 불러오기 (아이폰과 같음) */}
       {roll.status === 'loaded' && <button className="btn primary block" style={{ margin: '4px 0 8px' }} onClick={() => setRecording(true)}>상세 기록</button>}
-      {roll.status === 'finished' && <div className="section"><button className="btn primary block" onClick={() => setDropOff(true)}>현상소 고르기</button><p className="footnote">고르면 현상 맡김으로 넘어가요.</p></div>}
-      {roll.status === 'atLab' && <div className="section"><ScanButton rollId={id} /><p className="footnote">현상소에서 받은 zip이나 사진을 골라요.</p></div>}
+      {roll.status === 'finished' && <div className="section"><button className="btn primary block" onClick={() => setDropOff(true)}>현상 방법 고르기</button><p className="footnote">고르면 현상 단계로 넘어가요.</p></div>}
+      {roll.status === 'atLab' && <div className="section"><ScanButton rollId={id} /><p className="footnote">{isSelfDev(roll) ? '스캔한 사진이나 zip을 골라요.' : '현상소에서 받은 zip이나 사진을 골라요.'}</p></div>}
 
       {roll.status === 'imported' && frames.length > 0 && (
         <div className="section">
@@ -226,8 +229,8 @@ export function RollDetail({ id }: { id: string }) {
         <div className="section">
           <h2>현상 · 스캔</h2>
           <div className="group">
-            <button className="row" onClick={() => setLabEdit(true)}><span className="grow">현상소</span><span className="value">{roll.lab || '없음'}</span><Icon name="chev" size={18} /></button>
-            {roll.droppedAt && <Info label="맡긴 날" value={fmtDay(roll.droppedAt)} />}
+            <button className="row" onClick={() => setLabEdit(true)}><span className="grow">현상</span><span className="value">{roll.lab || '없음'}</span><Icon name="chev" size={18} /></button>
+            {roll.droppedAt && <Info label={isSelfDev(roll) ? '현상한 날' : '맡긴 날'} value={fmtDay(roll.droppedAt)} />}
             {roll.scanner && <Info label="스캐너" value={roll.scanner} />}
             {resolutionText(roll.scanW, roll.scanH) && <Info label="해상도" value={resolutionText(roll.scanW, roll.scanH)!} />}
             {roll.frameCount && <Info label="스캔" value={[`${roll.frameCount}장`, roll.scanFormat, bytesText(roll.scanBytes)].filter(Boolean).join(' · ')} />}
@@ -301,6 +304,7 @@ export function RollDetail({ id }: { id: string }) {
           onConfirm={async () => { await deleteRoll(id); nav.setTab(nav.tab) }} />
       )}
       {labEdit && <LabEditSheet roll={roll} onClose={() => setLabEdit(false)} />}
+      {shotsEdit && <ShotsEditSheet roll={roll} format={rollCameraFormat(camera, roll)} onClose={() => setShotsEdit(false)} />}
       {expiryEdit && <ExpiryEditSheet roll={roll} onClose={() => setExpiryEdit(false)} />}
       {confirmReverse && (
         <Confirm message="컷 순서를 거꾸로 바꿀까요? 마지막 컷이 1번이 돼요. 사진 속 날짜·컷 번호도 새 순서로 다시 써요." action="뒤집기" safe
@@ -324,10 +328,20 @@ function LabEditSheet({ roll, onClose }: { roll: Roll; onClose: () => void }) {
     onClose()
   }
   return (
-    <Sheet title="현상소" onClose={onClose} right={<button className="btn ghost" onClick={save}><b>저장</b></button>}>
+    <Sheet title="현상" onClose={onClose} right={<button className="btn ghost" onClick={save}><b>저장</b></button>}>
       <div className="section"><div className="group"><LabField id="lab-edit" value={lab} onChange={setLab} /></div>
-        {roll.status === 'imported' && <p className="footnote">사진 속 현상소 정보도 바꿔요.</p>}
+        {roll.status === 'imported' && <p className="footnote">사진 속 현상 정보도 바꿔요.</p>}
       </div>
+    </Sheet>
+  )
+}
+
+/** 롤에 넣은 필름이 몇 장짜리인지 */
+function ShotsEditSheet({ roll, format, onClose }: { roll: Roll; format: FilmFormat; onClose: () => void }) {
+  const [shots, setShots] = useState(rollShots(roll, format))
+  return (
+    <Sheet title="필름 장수" onClose={onClose} right={<button className="btn ghost" disabled={!shots} onClick={async () => { await db.rolls.update(roll.id, { exposures: shots }); onClose() }}><b>저장</b></button>}>
+      <div className="section"><div className="group"><ShotsField format={format} value={shots} onChange={setShots} /></div></div>
     </Sheet>
   )
 }
@@ -492,7 +506,7 @@ function ShotsSection({ roll, format, onEdit, onAll }: { roll: Roll; format: Fil
   const byNumber = (list: MeterShot[]) => [...list].sort((a, b) => num(b) - num(a))
   const shots = byNumber(roll.meterShots ?? [])
   const recent = roll.status === 'loaded' && shots.length > 6 ? byNumber([...shots].sort((a, b) => b.order - a.order).slice(0, 5)) : shots
-  const { capacity } = meterProgress(shots.length, format)
+  const { capacity } = meterProgress(shots.length, format, roll.exposures)
   return (
     <div className="section">
       <h2 className="section-title"><span>컷 기록</span>{shots.length > 0 && <span className="sub" style={{ fontWeight: 600 }}>{shots.length} / {capacity}컷</span>}</h2>
@@ -521,7 +535,7 @@ function ShotRow({ shot, prewind, onClick }: { shot: MeterShot; prewind: boolean
 function AllShots({ roll, format, onEdit }: { roll: Roll; format: FilmFormat; onEdit: (pos: number) => void }) {
   // 마지막에 찍은 컷부터 (아이폰과 같음)
   const shots = meterShotsByOrder(roll.meterShots).reverse()
-  const { shot, capacity, percent } = meterProgress(shots.length, format)
+  const { shot, capacity, percent } = meterProgress(shots.length, format, roll.exposures)
   const prewind = !!roll.meterPrewind
   return (
     <>

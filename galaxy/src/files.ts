@@ -25,6 +25,7 @@ export function clearFolder(name: string) {
 
 // 가져오다 남은 임시 사진은 앱을 켤 때 비운다
 clearFolder('scan-tmp')
+clearFolder('picked')
 clearFolder('zip-preview')
 
 const CHUNK = 8 * 1024 * 1024
@@ -49,6 +50,12 @@ export async function readBytes(uri: string): Promise<Uint8Array<ArrayBuffer>> {
   return out
 }
 
+/** 파일 앞부분만 (스캐너·촬영 정보는 앞쪽에 있다). 사진 수십 장을 통째로 읽으면 메모리가 모자라다 */
+export function readHead(uri: string, length = 256 * 1024): Uint8Array {
+  const handle = new File(uri).open()
+  try { return handle.readBytes(length) } finally { handle.close() }
+}
+
 export function removeFile(uri?: string) {
   if (!uri) return
   try { const f = new File(uri); if (f.exists) f.delete() } catch { /* 이미 없음 */ }
@@ -65,6 +72,14 @@ export async function copyIn(uri: string, dir: string, name: string) {
   if (out.exists) out.delete()
   await new File(uri).copy(out)
   return out.uri
+}
+
+/** 대기열 zip은 앱을 다시 켜도 남도록 앱 폴더로 옮겨 둔다 (웹은 IndexedDB에 넣는다) */
+export async function keepZips<T extends { uri: string }>(files: T[]): Promise<T[]> {
+  const id = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+  const out: T[] = []
+  for (const f of files) out.push({ ...f, uri: await copyIn(f.uri, 'zip-queue', `${id()}.zip`) })
+  return out
 }
 
 // --- 카메라 사진 (웹 photoStore와 같은 역할)

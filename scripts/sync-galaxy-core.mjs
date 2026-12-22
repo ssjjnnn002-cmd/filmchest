@@ -147,12 +147,19 @@ export async function previewZip(file: Uint8Array, limit?: number): Promise<{ pa
     ['function group(files: { name: string; data: Uint8Array }[])', '/** 풀어 둔 사진 한 장 */\nexport interface Unpacked { name: string; uri: string; head: Uint8Array; size: number }\n\nexport function group(files: Unpacked[])'],
     ['new Map<string, { name: string; data: Uint8Array }[]>()', 'new Map<string, Unpacked[]>()'],
     ['data: f.data, size: f.data.byteLength', 'uri: f.uri, head: f.head, size: f.size'],
-    ["const files = await Promise.all(entries.map(async (e) => ({ name: e.name, data: await e.async('uint8array') })))", `clearFolder('scan-tmp')
+    [`let done = 0
+  const files = await Promise.all(entries.map(async (e) => {
+    const data = await e.async('uint8array')
+    onProgress?.({ done: ++done, total: entries.length })
+    return { name: e.name, data }
+  }))`, `clearFolder('scan-tmp')
   const run = Date.now().toString(36)
   const files: Unpacked[] = []
   for (const [i, e] of entries.entries()) {
     const data = await e.async('uint8array')
     files.push({ name: e.name, uri: writeBytes('scan-tmp', \`\${run}-\${i}.\${extOf(e.name)}\`, data), head: data.slice(0, 256 * 1024), size: data.byteLength })
+    onProgress?.({ done: i + 1, total: entries.length })
+    await new Promise((r) => setTimeout(r, 0)) // 진행 상황이 화면에 그려질 틈
   }`],
     // 안드로이드 JS 엔진은 euc-kr·latin1 해독기가 없을 수 있다
     ["return new TextDecoder('latin1').decode(bytes)", "try { return new TextDecoder('latin1').decode(bytes) } catch { return String.fromCharCode(...bytes) }"],

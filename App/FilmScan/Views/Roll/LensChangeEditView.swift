@@ -26,7 +26,7 @@ struct LensChangeEditView: View {
             Form {
                 if !isFirst {
                     Section {
-                        Stepper(value: $startFrame, in: 2...(roll.format == .halfFrame ? 76 : roll.format.is120 ? 20 : 40)) {
+                        Stepper(value: $startFrame, in: 2...max(roll.shotCapacity + 4, startFrame, 3)) {
                             LabeledContent("바꾼 컷", value: "\(startFrame)번부터")
                         }
                     }

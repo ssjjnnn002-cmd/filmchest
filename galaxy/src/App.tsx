@@ -8,6 +8,7 @@ import { Animated, BackHandler, PanResponder, Pressable, useWindowDimensions, Vi
 import { Text } from './text'
 import { Glass } from './glass'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { PickStatus } from './PickStatus'
 import { db, kept, purgeOldCameras, purgeOldRolls, removeDoubleLoads } from './data'
 import { useLiveQuery } from './store'
 import { Icon } from './icons'
@@ -16,7 +17,7 @@ import { closeTopOverlay, iosCurve, OverlayBoundary, PUSH_MS, trackTap, useToast
 import { PageScrollContext, type PageScroll } from './page'
 import { uid } from './core/types'
 import { setCustomFilms } from './core/films'
-import { removeFile } from './files'
+import { clearFolder, removeFile } from './files'
 import type { PickedFile } from './pick'
 import { Library } from './screens/Library'
 import { CameraDetail } from './screens/CameraDetail'
@@ -110,8 +111,8 @@ export function App() {
   // 하루 한 번 기록 백업 파일을 써 두고(안드로이드가 구글 드라이브로 올림), 새로 설치해 비어 있으면 되살린다
   useEffect(() => {
     startLocalAutoBackup()
-    // 예전 불러오기로 둘이 된 장비·롤(대소문자만 다른 id)을 하나로 합친다
-    void import('./core/backupMerge').then((m) => m.dedupeCaseIds(db as unknown as Parameters<typeof m.dedupeCaseIds>[0])).catch(() => {})
+    // 예전 불러오기로 둘이 된 장비·롤(대소문자만 다른 id)을 하나로 합친다 (시작 화면이 지나간 뒤에)
+    setTimeout(() => void import('./core/backupMerge').then((m) => m.dedupeCaseIds(db as unknown as Parameters<typeof m.dedupeCaseIds>[0])).catch(() => {}), 3000)
     void import('./drive').then((d) => d.startDrivePull())
     void restoredBackupUri().then(async (uri) => {
       if (!uri) return
@@ -158,9 +159,10 @@ export function App() {
   const pending = rolls.filter((r) => r.status === 'finished' || r.status === 'atLab').length
 
   useEffect(() => {
-    void purgeOldRolls()
-    void purgeOldCameras()
-    void removeDoubleLoads()
+    // 정리는 시작 화면이 지나간 뒤 하나씩 (웹과 같음)
+    setTimeout(() => void (async () => {
+      for (const job of [purgeOldRolls, purgeOldCameras, removeDoubleLoads]) await Promise.resolve(job()).catch(() => {})
+    })(), 1500)
     void db.zipQueue.orderBy('addedAt').toArray().then((rows) => {
       if (!rows.length || zipQueueRef.current.length) return
       setQueue(rows.map((r) => ({ id: r.id, file: { uri: r.blob, name: r.name }, index: r.index, total: r.total })), null)
@@ -319,8 +321,8 @@ export function App() {
         }} />
       )}
       {incomingPhotos && <PhotoImportFlow photos={incomingPhotos} onClose={() => setIncomingPhotos(null)} />}
-      {incoming && <IncomingImport files={incoming} onClose={() => setIncoming(null)} />}
-      {importReq && <ImportFlow files={importReq.files} rollId={importReq.rollId} onClose={() => setImportReq(null)} />}
+      {incoming && <IncomingImport files={incoming} onClose={() => { setIncoming(null); clearFolder('picked') }} />}
+      {importReq && <ImportFlow files={importReq.files} rollId={importReq.rollId} onClose={() => { setImportReq(null); clearFolder('picked') }} />}
       {activeZip && (
         <ArchiveImport key={activeZip.id} presetFile={activeZip.file}
           stepLabel={`${activeZip.index} / ${activeZip.total}`}
@@ -335,6 +337,7 @@ export function App() {
       <SampleBadge top={insetsTop} />
       {toastNode}
       <WorkBanner />
+      <PickStatus />
       {intro && <Intro onDone={() => setIntro(false)} />}
       {!intro && welcome ? <Welcome onDone={() => setWelcome(false)} /> : null}
     </NavContext.Provider>

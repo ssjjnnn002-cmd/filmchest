@@ -140,7 +140,7 @@ struct ArchiveImportView: View {
 
                 PlacePickerSection(name: $placeName, point: $point)
 
-                Section("현상소") {
+                Section("현상") {
                     LabField(lab: $lab)
                 }
 

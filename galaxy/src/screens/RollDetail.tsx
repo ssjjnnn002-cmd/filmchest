@@ -7,7 +7,7 @@ import Svg, { Path } from 'react-native-svg'
 import { db, deleteRoll } from '../data'
 import { getPref, setPref, useLiveQuery } from '../store'
 import { useNav } from '../App'
-import { cameraAt, cameraHistoryText, expiredSince, expiryLine, formatInfo, uid, weatherText, type Camera, type FilmFormat, type LocationSegment, type MeterShot, type Roll, type ShootingDay } from '../core/types'
+import { cameraAt, cameraHistoryText, expiredSince, expiryLine, isSelfDev, rollShots, uid, weatherText, type Camera, type FilmFormat, type LocationSegment, type MeterShot, type Roll, type ShootingDay } from '../core/types'
 import { exposureText, meterFrameTitle, meterProgress, meterShotsByOrder, shotRowMeta } from '../core/meter'
 import { ManualRecord, RollShotEdit } from './ManualRecord'
 import { bytesText, cameraName, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations } from '../core/display'
@@ -20,7 +20,7 @@ import { Confirm, Menu, Sheet, SheetBtn } from '../overlay'
 import { features } from '../core/features'
 import { RollGalleryButton, useRollInGallery } from '../GallerySave'
 import { useTheme } from '../theme'
-import { DayEdit, LabDropOff, LabField, LensChangeEdit, PlaceEdit, rememberLab } from './Editors'
+import { DayEdit, LabDropOff, LabField, LensChangeEdit, PlaceEdit, rememberLab, ShotsField } from './Editors'
 import { RollProjects } from './Projects'
 import { CustomFilmEdit } from './CustomFilmEdit'
 import { FilmPicker } from '../FilmPickGrid'
@@ -60,6 +60,7 @@ export function RollDetail({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false)
   const [labEdit, setLabEdit] = useState(false)
   const [expiryEdit, setExpiryEdit] = useState(false)
+  const [shotsEdit, setShotsEdit] = useState(false)
   const [confirmReverse, setConfirmReverse] = useState(false)
   const inGallery = useRollInGallery(confirm ? id : undefined)
   const [recording, setRecording] = useState(false)
@@ -78,7 +79,7 @@ export function RollDetail({ id }: { id: string }) {
   const noShots = !(roll.meterShots?.length)
   const locs = sortedLocations(roll)
   // 컷 수: 스캔 장 수, 없으면 필름 규격 (범위 표시에. 웹과 같음)
-  const total = roll.frameCount ?? formatInfo[rollCameraFormat(camera, roll)].count
+  const total = roll.frameCount ?? rollShots(roll, rollCameraFormat(camera, roll))
   const days = resolvedDays(roll.days, total)
   const dayRange = (d: ShootingDay) => {
     const i = days.findIndex((x) => x.id === d.id)
@@ -125,7 +126,7 @@ export function RollDetail({ id }: { id: string }) {
       <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', marginHorizontal: 16, marginBottom: 12 }}>
         <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} size={94} />
         <View style={{ gap: 3, minWidth: 0, flex: 1, alignItems: 'flex-start' }}>
-          <StatusBadge status={roll.status} />
+          <StatusBadge status={roll.status} lab={roll.lab} />
           <Text style={{ fontSize: 22, fontWeight: '700', color: c.ink }}>{rollFilmName(roll)}{roll.shotISO ? ` @ ISO ${roll.shotISO}` : ''}</Text>
           <Text style={{ fontSize: 17, color: c.ink }}>{cameraName(camera, roll)}</Text>
           {cameraHistoryText(roll) ? <Sub>{cameraHistoryText(roll)}</Sub> : null}
@@ -134,6 +135,7 @@ export function RollDetail({ id }: { id: string }) {
               {lens ? `${lens.brand} ${lens.model}` : camera?.fixedLens || roll.cameraFixedLens}
             </Sub>
           ) : null}
+          {roll.exposures ? <Sub>{roll.exposures}장 필름</Sub> : null}
           <Sub>{dateRangeText(roll)}</Sub>
           {/* 빈티지 필름: 유통기한이 얼마나 지났는지 */}
           {roll.filmExpiresAt ? (
@@ -146,8 +148,8 @@ export function RollDetail({ id }: { id: string }) {
 
       {/* 다음에 할 일을 맨 위에: 촬영 중이면 상세 기록 */}
       {roll.status === 'loaded' ? <View style={{ marginTop: 4, marginBottom: 8 }}><Btn label="상세 기록" kind="primary" block onPress={() => setRecording(true)} /></View> : null}
-      {roll.status === 'finished' ? <Section foot="고르면 현상 맡김으로 넘어가요."><Btn label="현상소 고르기" kind="primary" block onPress={() => setDropOff(true)} /></Section> : null}
-      {roll.status === 'atLab' ? <Section foot="현상소에서 받은 zip이나 사진을 골라요."><ScanButton rollId={id} big /></Section> : null}
+      {roll.status === 'finished' ? <Section foot="고르면 현상 단계로 넘어가요."><Btn label="현상 방법 고르기" kind="primary" block onPress={() => setDropOff(true)} /></Section> : null}
+      {roll.status === 'atLab' ? <Section foot={isSelfDev(roll) ? '스캔한 사진이나 zip을 골라요.' : '현상소에서 받은 zip이나 사진을 골라요.'}><ScanButton rollId={id} big /></Section> : null}
 
       {roll.status === 'imported' && frames.length > 0 ? (
         <Section foot="갤러리에 저장을 누르면 사진 앱에 바로 들어가요.">
@@ -217,8 +219,8 @@ export function RollDetail({ id }: { id: string }) {
       {roll.status === 'atLab' || roll.status === 'imported' || roll.lab || roll.droppedAt || roll.scanner || resolutionText(roll.scanW, roll.scanH) || roll.frameCount || roll.importedAt ? (
         <Section title="현상 · 스캔">
           <Group>
-            <Row onPress={() => setLabEdit(true)} value={roll.lab || '없음'} chev><RowText>현상소</RowText></Row>
-            {roll.droppedAt ? info('맡긴 날', fmtDay(roll.droppedAt)) : null}
+            <Row onPress={() => setLabEdit(true)} value={roll.lab || '없음'} chev><RowText>현상</RowText></Row>
+            {roll.droppedAt ? info(isSelfDev(roll) ? '현상한 날' : '맡긴 날', fmtDay(roll.droppedAt)) : null}
             {roll.scanner ? info('스캐너', roll.scanner) : null}
             {resolutionText(roll.scanW, roll.scanH) ? info('해상도', resolutionText(roll.scanW, roll.scanH)!) : null}
             {roll.frameCount ? info('스캔', [`${roll.frameCount}장`, roll.scanFormat, bytesText(roll.scanBytes)].filter(Boolean).join(' · ')) : null}
@@ -261,12 +263,14 @@ export function RollDetail({ id }: { id: string }) {
       {moreMenu ? <Menu onClose={() => setMoreMenu(false)} items={[
         { label: '카메라 바꾸기', icon: 'camera', onPress: () => setPickCamera(true) },
         { label: '필름 바꾸기', icon: 'film', onPress: () => { if (roll.status === 'loaded' && roll.cameraId) setAskFilm(true); else setPickFilm(true) } },
-        { label: '현상소 수정', icon: 'building', onPress: () => setLabEdit(true) },
+        { label: '현상 수정', icon: 'building', onPress: () => setLabEdit(true) },
+        { label: '필름 장수', icon: 'film', onPress: () => setShotsEdit(true) },
         { label: '필름 유통기한', icon: 'calendar', onPress: () => setExpiryEdit(true) },
         ...((roll.frameCount ?? 0) > 1 ? [{ label: '컷 순서 뒤집기', icon: 'sort', onPress: () => setConfirmReverse(true) }] : []),
         { label: '롤 삭제', icon: 'trash', danger: true, onPress: () => setConfirm(true) },
       ]} /> : null}
       {labEdit ? <LabEditSheet roll={roll} onClose={() => setLabEdit(false)} /> : null}
+      {shotsEdit ? <ShotsEditSheet roll={roll} format={rollCameraFormat(camera, roll)} onClose={() => setShotsEdit(false)} /> : null}
       {expiryEdit ? <ExpiryEditSheet roll={roll} onClose={() => setExpiryEdit(false)} /> : null}
       {confirmReverse ? (
         <Confirm message="컷 순서를 거꾸로 바꿀까요? 마지막 컷이 1번이 돼요. 사진 속 날짜·컷 번호도 새 순서로 다시 써요." action="뒤집기" safe
@@ -462,7 +466,7 @@ function ShotsSection({ roll, format, onEdit, onAll }: { roll: Roll; format: Fil
   const byNumber = (list: MeterShot[]) => [...list].sort((a, b) => num(b) - num(a))
   const shots = byNumber(roll.meterShots ?? [])
   const recent = roll.status === 'loaded' && shots.length > 6 ? byNumber([...shots].sort((a, b) => b.order - a.order).slice(0, 5)) : shots
-  const { capacity } = meterProgress(shots.length, format)
+  const { capacity } = meterProgress(shots.length, format, roll.exposures)
   return (
     <Section title="컷 기록" right={shots.length ? <Sub>{shots.length} / {capacity}컷</Sub> : undefined}>
       <Group>
@@ -486,7 +490,7 @@ function ShotRow({ shot, prewind, onPress }: { shot: MeterShot; prewind: boolean
 function AllShots({ roll, format, onEdit }: { roll: Roll; format: FilmFormat; onEdit: (pos: number) => void }) {
   const c = useTheme()
   const shots = meterShotsByOrder(roll.meterShots).reverse() // 마지막에 찍은 컷부터
-  const { shot, capacity, percent } = meterProgress(shots.length, format)
+  const { shot, capacity, percent } = meterProgress(shots.length, format, roll.exposures)
   const prewind = !!roll.meterPrewind
   return (
     <>
@@ -529,6 +533,16 @@ function usePhotoMetaSync(roll: Roll | undefined, toast: (m: string) => void) {
 }
 
 /** 현상소만 고친다. 사진 속 현상소 정보도 다시 쓴다 (usePhotoMetaSync) */
+/** 롤에 넣은 필름이 몇 장짜리인지 (웹과 같음) */
+function ShotsEditSheet({ roll, format, onClose }: { roll: Roll; format: FilmFormat; onClose: () => void }) {
+  const [shots, setShots] = useState(rollShots(roll, format))
+  return (
+    <Sheet title="필름 장수" onClose={onClose} right={<SheetBtn label="저장" accent disabled={!shots} onPress={async () => { await db.rolls.update(roll.id, { exposures: shots }); onClose() }} />}>
+      <Section><Group><ShotsField format={format} value={shots} onChange={setShots} /></Group></Section>
+    </Sheet>
+  )
+}
+
 /** 롤에 넣은 필름의 유통기한 (빈티지 필름이면 얼마나 지났는지 본다, 웹·아이폰과 같음) */
 function ExpiryEditSheet({ roll, onClose }: { roll: Roll; onClose: () => void }) {
   const [date, setDate] = useState(roll.filmExpiresAt ?? Date.now())
@@ -551,8 +565,8 @@ function LabEditSheet({ roll, onClose }: { roll: Roll; onClose: () => void }) {
     onClose()
   }
   return (
-    <Sheet title="현상소" onClose={onClose} right={<SheetBtn label="저장" accent onPress={save} />}>
-      <Section foot={roll.status === 'imported' ? '사진 속 현상소 정보도 바꿔요.' : undefined}>
+    <Sheet title="현상" onClose={onClose} right={<SheetBtn label="저장" accent onPress={save} />}>
+      <Section foot={roll.status === 'imported' ? '사진 속 현상 정보도 바꿔요.' : undefined}>
         <Group><LabField value={lab} onChange={setLab} /></Group>
       </Section>
     </Sheet>

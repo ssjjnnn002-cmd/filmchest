@@ -144,7 +144,7 @@ final class MeterBridge: NSObject, WKScriptMessageHandler, AVCaptureVideoDataOut
                 "short": film.map { $0.name.replacingOccurrences(of: #"\s*\d+$"#, with: "", options: .regularExpression) } ?? "FILM",
                 "iso": roll.shotISO ?? film?.iso ?? 400,
                 "format": roll.format.is120 ? "120" : "135",
-                "frames": roll.format.framesPerRoll,
+                "frames": roll.shotCapacity,
                 "color": film?.style.band ?? "#f0b43a",
             ],
             "prewind": roll.camera?.prewind.map { $0 as Any } ?? NSNull(),

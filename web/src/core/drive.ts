@@ -1,7 +1,7 @@
 import Dexie from 'dexie'
 // 구글 드라이브에 백업 파일 하나를 올리고 덮어쓴다 (drive.file 권한: 이 앱이 만든 파일만 본다)
 import { getPref, setPref } from '../platform'
-import { db, wipeLocal } from '../db'
+import { db, frameSpots, wipeLocal } from '../db'
 import type { Frame, Roll } from './types'
 import { backupFileName, backupKey, exportAll, importAll } from './backup'
 import { FOLDER, aliveIn, rootFolderId, createFile, downloadUrl, ensureFolder, findByName, listChildren, mediaUrl, rollFolderName } from './driveApi'
@@ -298,8 +298,14 @@ export async function pullFromDrive(force = false) {
 }
 
 /** 이 기기에 아직 안 올린 기록이 있으면 올린다 (앱을 닫느라 끊긴 올리기를 다음에 열 때 이어 간다) */
+// 마지막으로 확인한 뒤 바뀐 것이 없으면 기록 전체를 다시 묶어 보지 않는다 (1분마다 하면 화면이 끊긴다)
+let changes = 1
+let checked = { at: 0, key: '' }
 async function pushIfPending() {
-  if ((await backupKey(await exportAll())) === getPref('driveKey', '' as string)) return
+  const saved = getPref('driveKey', '' as string)
+  if (saved && checked.at === changes && checked.key === saved) return
+  const at = changes
+  if ((await backupKey(await exportAll())) === saved) { checked = { at, key: saved }; return }
   await backupToDrive()
 }
 
@@ -322,7 +328,7 @@ export async function restorePhotosFromDrive(onProgress?: Progress) {
   const folders = (await listChildren(t, root)).filter((f) => f.mimeType === FOLDER)
   const items: { id: string; name: string }[] = []
   for (const f of folders) items.push(...(await listChildren(t, f.id)).filter((x) => x.mimeType.startsWith('image/')))
-  const have = new Set((await db.frames.toArray()).map((f) => `${f.rollId.toLowerCase()}:${f.index}`))
+  const have = new Set((await frameSpots()).map(([roll, index]) => `${roll.toLowerCase()}:${index}`))
   const total = { rolls: 0, frames: 0 }
   // 몇 장씩 받아 바로 붙인다 (한꺼번에 받으면 휴대폰 브라우저가 메모리가 모자라 멈춘다)
   let batch: File[] = []
@@ -355,25 +361,33 @@ export function driveDue() {
 
 /** 연결해 둔 구글 허가가 살아 있는 동안(최대 1시간) 창 없이 맞춘다.
  *  로그인 창은 사용자가 버튼을 누를 때만 연다 (자동으로 열면 브라우저가 팝업 차단을 묻는다). */
+const START_WAIT = 1_800
 export function startDriveAutoBackup() {
   if (!driveAvailable || isSampleMode()) return
   // 구글 로그인 도구를 미리 받아 둔다: 버튼을 누른 순간 바로 창을 열어야 팝업으로 막히지 않는다
-  if (driveConnected()) void loadScript().catch(() => {})
+  if (driveConnected()) window.setTimeout(() => void loadScript().catch(() => {}), START_WAIT)
   const live = () => driveConnected() && hasDriveToken()
   // 열 때·다시 볼 때: 받아 합치고, 지난번에 닫느라 못 올린 기록이 있으면 이어서 올린다
   const pull = () => { if (live() && document.visibilityState === 'visible') void pullFromDrive().catch(() => {}).then(() => pushIfPending()).then(() => pullPhotosFromDrive()).catch(() => {}) }
-  pull()
+  // 켜자마자 하면 첫 화면이 버벅여서 시작 화면이 지나간 뒤에
+  window.setTimeout(pull, START_WAIT)
   // 보고 있는 동안 5초마다 다른 기기(아이폰·갤럭시)에서 고친 기록을 받아 온다 (파일이 바뀌었을 때만), 사진은 1분마다
-  let quick = false
-  window.setInterval(() => {
-    if (quick || !live() || document.visibilityState !== 'visible') return
-    quick = true
-    void pullFromDrive().catch(() => {}).finally(() => { quick = false })
-  }, 5_000)
+  // 인터넷이 약해 오래 걸리거나 실패하면 그만큼 쉬었다가 (최대 1분)
+  const quick = async () => {
+    let wait = 5_000
+    if (live() && document.visibilityState === 'visible' && navigator.onLine) {
+      const t = performance.now()
+      const ok = await pullFromDrive().then(() => true, () => false)
+      wait = ok ? Math.min(60_000, Math.max(5_000, (performance.now() - t) * 5)) : 30_000
+    }
+    window.setTimeout(() => void quick(), wait)
+  }
+  window.setTimeout(() => void quick(), START_WAIT + 5_000)
   window.setInterval(pull, 60_000)
   // 기록이 바뀌면 잠깐 기다렸다가 기록과 사진을 올린다 (바뀐 게 없으면 건너뛴다)
   let timer: number | undefined
   Dexie.on('storagemutated', () => {
+    changes += 1
     window.clearTimeout(timer)
     timer = window.setTimeout(() => { if (live()) void backupToDrive().catch(() => {}) }, 1500)
   })
@@ -439,9 +453,8 @@ export function pullPhotosFromDrive(onProgress?: Progress): Promise<number> {
       const root = await rootFolder(t)
       // 받을 필요 없는 파일: 이 기기에 그 컷이 아직 있는 내 사진, 이미 받아서 그 컷이 남아 있는 사진.
       // (기기에서 사진이 지워졌으면 다시 받는다. 폴더 단위로 건너뛰지 않는다: 같은 이름 폴더를 다른 기기와 함께 쓸 수 있다)
-      const all = await db.frames.toArray()
-      const have = new Set(all.map((f) => `${f.rollId.toLowerCase()}:${f.index}`))
-      const ids = new Set(all.map((f) => f.id))
+      const have = new Set((await frameSpots()).map(([roll, index]) => `${roll.toLowerCase()}:${index}`))
+      const ids = new Set(await db.frames.toCollection().primaryKeys())
       const sent: Record<string, string> = JSON.parse(getPref('driveFrames', '{}'))
       const mine = new Set(Object.entries(sent).filter(([frame]) => ids.has(frame)).map(([, v]) => v.split(':')[0]))
       const got: Record<string, string | 1> = JSON.parse(getPref('drivePulledPhotos', '{}'))

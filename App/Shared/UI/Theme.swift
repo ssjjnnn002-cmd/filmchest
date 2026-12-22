@@ -199,9 +199,10 @@ struct CameraImageView: View {
 
 struct StatusBadge: View {
     let status: RollStatus
+    var selfDev = false
 
     var body: some View {
-        Text(status.displayName)
+        Text(status == .atLab && selfDev ? SelfDev.name : status.displayName)
             .font(.caption2.weight(.semibold))
             .lineLimit(1)
             .fixedSize()

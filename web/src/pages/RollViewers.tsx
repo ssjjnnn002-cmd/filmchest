@@ -8,6 +8,7 @@ import { exposureText, meterShotAt } from '../core/meter'
 import { edgeMarking } from '../core/films'
 import { renderContactSheet } from '../core/contactSheet'
 import { ZoomView } from '../ui/Viewers'
+import { useSmallPhoto } from '../ui/smallPhoto'
 import { Icon, PickMenu, Sheet, bytesText, cameraName, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations, useObjectURL } from '../ui/common'
 import { getPref, inClaudeHost, saveFile, saveFileNow, saveToGallery, setPref } from '../platform'
 import { RollShotEdit } from './ManualRecord'
@@ -41,7 +42,7 @@ export function FilmStrip({ roll, frames, onSelect }: { roll: Roll; frames: Fram
           </div>
           <div className="strip-mid">
             <div className="strip-img" style={{ width: w, height: h }}>
-              <Thumb blob={f.thumb} turns={f.rotation} box={[w, h]} />
+              <Thumb frame={f} turns={f.rotation} box={[w, h]} />
               {f.favorite && <span className="heart">♥</span>}
             </div>
           </div>
@@ -55,14 +56,14 @@ export function FilmStrip({ roll, frames, onSelect }: { roll: Roll; frames: Fram
 }
 
 /** 스트립 칸: 돌린 사진은 돌린 채로 칸을 채운다 */
-function Thumb({ blob, turns, box }: { blob?: Blob; turns?: number; box?: [number, number] }) {
-  const url = useObjectURL(blob)
+function Thumb({ frame, turns, box }: { frame: Frame; turns?: number; box?: [number, number] }) {
+  const url = useSmallPhoto(frame, false)
   const t = (((turns ?? 0) % 4) + 4) % 4
   if (!url) return null
-  if (!t || !box) return <img src={url} alt="" loading="lazy" />
+  if (!t || !box) return <img src={url} alt="" decoding="async" />
   const [w, h] = box
   const side = t % 2 === 1
-  return <img src={url} alt="" loading="lazy" style={{ position: 'absolute', left: '50%', top: '50%', width: side ? h : w, height: side ? w : h,
+  return <img src={url} alt="" decoding="async" style={{ position: 'absolute', left: '50%', top: '50%', width: side ? h : w, height: side ? w : h,
     transform: `translate(-50%, -50%) rotate(${t * 90}deg)` }} />
 }
 
@@ -180,7 +181,7 @@ export function FrameViewer({ frames, start, onClose, showInfo }: { frames: Fram
               ['렌즈', infoLens ? `${infoLens.brand} ${infoLens.model}` : infoCamera?.fixedLens],
               ['필름', rollFilmName(roll)],
               ['노출', shot ? exposureText(shot) : undefined],
-              ['현상소', roll.lab],
+              ['현상', roll.lab],
             ] as [string, string | undefined][]).filter(([, v]) => v && v.trim()).map(([k, v]) => (
               <div key={k} style={{ display: 'flex', gap: 12 }}><span style={{ width: 52, opacity: 0.6 }}>{k}</span><span>{v}</span></div>
             ))}

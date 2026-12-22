@@ -1,7 +1,7 @@
 // 세 앱이 같게 지켜야 하는 규칙 시험: 재고 빼기, 백업 알림, 아이폰(대문자 id)·웹(소문자 id) 백업 합치기
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FilmLot } from './types'
-import { hasExpiredLot, lotToUse, stockCount } from './filmStock'
+import { hasExpiredLot, lotShots, lotToUse, stockCount } from './filmStock'
 import { dedupeCaseIds, idCanon, remapRow } from './backupMerge'
 
 const prefs = new Map<string, string>()
@@ -25,6 +25,14 @@ describe('필름 재고', () => {
     expect(lotToUse(lots, 'kodak-portra-400', '135')?.id).toBe('c')
     expect(lotToUse(lots, 'kodak-portra-400', '120-67')?.id).toBe('a')
     expect(lotToUse(lots, 'ilford-hp5-plus', '135')).toBeUndefined()
+  })
+  it('고른 장수와 같은 재고부터 빼고, 하프 카메라는 두 배로 센다', () => {
+    const lots = [lot({ id: 'a', exposures: 36 }), lot({ id: 'b', exposures: 24, expiresAt: 9 })]
+    expect(lotToUse(lots, 'kodak-portra-400', '135', 36)?.id).toBe('a')
+    expect(lotToUse(lots, 'kodak-portra-400', '135', 24)?.id).toBe('b')
+    expect(lotShots(lots[1], '135')).toBe(24)
+    expect(lotShots(lots[0], '135-half')).toBe(72)
+    expect(lotShots(undefined, '120-66')).toBe(12)
   })
   it('남은 롤 수와 지난 유통기한', () => {
     const lots = [lot({ count: 2 }), lot({ count: 3, expiresAt: 10 }), lot({ filmId: 'x', count: 9 })]

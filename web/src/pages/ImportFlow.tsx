@@ -9,6 +9,7 @@ import { uid, lensIdAt } from '../core/types'
 import { allFilms, filmDisplayName } from '../core/films'
 import { readFiles, reversedSet, type ScanResult } from '../core/zip'
 import { DarkroomSave } from '../ui/Darkroom'
+import { shrink } from '../ui/smallPhoto'
 import { readScanner } from '../core/exif'
 import { buildTimeline, type FrameInfo } from '../core/timeline'
 import { exposureText, meterAlignLimit, meterAlignText, meterFrameTitle, meterShotsInScan, meterShotAt } from '../core/meter'
@@ -31,7 +32,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
   const [roll, setRoll] = useState<Roll>()
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   /** 암실 저장 효과: 컷 이미지 주소와 다 됐는지, 다 되면 넘어갈 곳 */
-  const [darkroom, setDarkroom] = useState<{ frames: string[]; finished: boolean; then?: () => void }>()
+  const [darkroom, setDarkroom] = useState<{ frames: (i: number) => string | undefined; finished: boolean; then?: () => void }>()
   const [error, setError] = useState<string>()
   const [thumbs, setThumbs] = useState<string[]>([])
   const [quick, setQuick] = useState(false)
@@ -42,15 +43,22 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
 
   useEffect(() => {
     let urls: string[] = []
-    readFiles(files).then(async (r) => {
+    let cancel = false
+    readFiles(files, setProgress).then(async (r) => {
       setScan(r)
       const pre = rollId ? await db.rolls.get(rollId) : undefined
       setRoll(pre)
       setPhase(pre ? 'confirm' : 'pick')
-      urls = r.primary.files.slice(0, 12).map((f) => URL.createObjectURL(new Blob([f.data])))
-      setThumbs(urls)
+      // 손톱만 한 미리보기에 원본을 그대로 그리면 메모리가 모자라다. 한 장씩 줄여 채운다
+      for (const f of r.primary.files.slice(0, 12)) {
+        const small = await shrink(new Blob([f.data as BlobPart]), 0, 200).catch(() => undefined)
+        if (cancel) return
+        if (!small) continue
+        urls = [...urls, URL.createObjectURL(small)]
+        setThumbs(urls)
+      }
     }).catch((e: Error) => { setError(e.message || 'zip 파일을 열 수 없어요.'); setPhase('error') })
-    return () => urls.forEach(URL.revokeObjectURL)
+    return () => { cancel = true; urls.forEach((u) => URL.revokeObjectURL(u)) }
   }, [files, rollId])
 
   const sets = scan ? [scan.primary, ...scan.alternatives] : []
@@ -77,8 +85,21 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
     const files = reversed ? reversedSet(set) : set
     setPhase('saving')
     setProgress({ done: 0, total: set.files.length })
-    const urls = files.files.map((f) => URL.createObjectURL(new Blob([f.data as BlobPart], { type: f.type || 'image/jpeg' })))
-    setDarkroom({ frames: urls, finished: false })
+    // 보여 줄 때만 한 장씩 만든다 (전부 만들면 스캔이 메모리에 두 벌씩 올라가 휴대폰에서 화면이 꺼진다)
+    const urls = new Map<number, string>()
+    const frameAt = (i: number) => {
+      const f = files.files[i]
+      if (!f) return undefined
+      let url = urls.get(i)
+      if (!url) {
+        urls.forEach((u) => URL.revokeObjectURL(u))
+        urls.clear()
+        url = URL.createObjectURL(new Blob([f.data as BlobPart], { type: f.type || 'image/jpeg' }))
+        urls.set(i, url)
+      }
+      return url
+    }
+    setDarkroom({ frames: frameAt, finished: false })
     try {
       const camera = roll.cameraId ? await db.cameras.get(roll.cameraId) : undefined
       const lensMap = new Map((await db.lenses.toArray()).map((l) => [l.id, l]))
@@ -87,9 +108,9 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
       const updated = await importScans(files, roll, camera, lensAt, setProgress, meterOffset)
       setRoll(updated)
       // 불이 켜지면 롤 화면으로
-      setDarkroom((d) => d && { ...d, finished: true, then: () => { urls.forEach(URL.revokeObjectURL); nav.toast('롤 보관함에 기록했어요'); nav.showRoll(updated.id); onClose() } })
+      setDarkroom((d) => d && { ...d, finished: true, then: () => { urls.forEach((u) => URL.revokeObjectURL(u)); nav.toast('롤 보관함에 기록했어요'); nav.showRoll(updated.id); onClose() } })
     } catch (e) {
-      urls.forEach(URL.revokeObjectURL)
+      urls.forEach((u) => URL.revokeObjectURL(u))
       setDarkroom(undefined)
       setError(`저장하지 못했어요. 브라우저 저장 공간이 부족할 수 있어요. (${(e as Error).message})`)
       setPhase('error')
@@ -100,7 +121,13 @@ export function ImportFlow({ files, rollId, onClose }: { files: File[]; rollId?:
 
   return (
     <Sheet title="스캔 불러오기" onClose={onClose} left={phase === 'saving' ? <span /> : undefined}>
-      {phase === 'analyzing' && <div className="empty"><div className="spinner" /><span>스캔 파일 확인 중…</span></div>}
+      {phase === 'analyzing' && (
+        <div className="empty" role="status">
+          <div className="spinner" /><span>스캔 파일 확인 중</span>
+          {progress.total > 1 && <div style={{ justifySelf: 'stretch' }}><Progress done={progress.done} total={progress.total} /></div>}
+          {progress.total > 1 && <span style={{ fontVariantNumeric: 'tabular-nums' }}>{progress.done} / {progress.total}</span>}
+        </div>
+      )}
       {phase === 'error' && <div className="empty"><b>불러오지 못했어요</b><span>{error}</span></div>}
 
       {scan && phase === 'pick' && (

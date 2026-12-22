@@ -1,16 +1,16 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { subscribeWork } from '../core/work'
 import { pushOverlay } from '../backStack'
 import { lastTap, tick } from '../motion'
 import type { Camera, Roll, RollStatus } from '../core/types'
-import { statusName } from '../core/types'
+import { SELF_DEV, statusName } from '../core/types'
 import type { FilmStock } from '../core/films'
 import { useCameraPhoto } from '../photoStore'
 import { filmById, filmDisplayName } from '../core/films'
 import { fallbackSnapshot, snapshot } from '../core/model3d'
 import { modelHash, profileFor } from '../core/profiles'
-import { canisterURL } from '../core/canister'
+import { boxFontVersion, canisterURL, onBoxFont } from '../core/canister'
 import type { FilmFormat } from '../core/types'
 
 // --- 아이콘: iOS 시스템 아이콘 느낌(둥근 끝, 같은 굵기, 탭은 채운 모양)으로 새로 그린 것. currentColor.
@@ -579,7 +579,8 @@ export function Canister({ film, format = '135', size = 48, className, cover, th
   /** 목록 썸네일 [너비, 높이]: 그 칸을 꽉 채운다 */
   thumb?: [number, number]
 }) {
-  const url = useMemo(() => (film ? canisterURL(film, format) : undefined), [film, format])
+  const font = useSyncExternalStore(onBoxFont, boxFontVersion)
+  const url = useMemo(() => (film ? canisterURL(film, format) : undefined), [film, format, font])
   if (url && cover) return <img src={url} alt={filmDisplayName(film)} className={className} style={{ display: 'block', width: '100%', aspectRatio: '1.6', objectFit: 'cover', borderRadius: 8 }} />
   if (url && thumb) return <img src={url} alt={filmDisplayName(film)} className={className} style={{ display: 'block', width: thumb[0], height: thumb[1], flexShrink: 0, objectFit: 'cover', borderRadius: thumb[0] > 70 ? 10 : 6 }} />
   if (!url) return <div style={{ width: size, height: size, display: 'grid', placeItems: 'center', color: 'var(--muted)' }}><Icon name="film" size={size * 0.6} /></div>
@@ -635,8 +636,8 @@ export function CameraCover({ camera, height = 110, fill }: { camera: Camera; he
     : <div style={{ height, display: 'grid', placeItems: 'center' }}><div className="spinner" /></div>
 }
 
-export function StatusBadge({ status }: { status: RollStatus }) {
-  return <span className={`status ${status}`}>{statusName[status]}</span>
+export function StatusBadge({ status, lab }: { status: RollStatus; lab?: string }) {
+  return <span className={`status ${status}`}>{status === 'atLab' && lab === SELF_DEV ? SELF_DEV : statusName[status]}</span>
 }
 
 export function Progress({ done, total }: { done: number; total: number }) {

@@ -50,7 +50,10 @@ enum Store {
     // 공유 확장에서 저장하면 표시를 남겨, 앱이 돌아왔을 때 저장소를 다시 읽게 한다.
     private static var changeMarker: URL { directory.appendingPathComponent("external-change") }
 
+    /// 공유 확장에서만 남긴다. 앱이 스스로 저장한 것까지 남기면 다음에 앱으로 돌아올 때 저장소를 다시 열어,
+    /// 보고 있던 롤이 사라진 것이 되어 앱이 꺼진다
     static func markExternalChange() {
+        guard Bundle.main.bundlePath.hasSuffix(".appex") else { return }
         try? Data().write(to: changeMarker)
     }
 

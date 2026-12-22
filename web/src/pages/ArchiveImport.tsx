@@ -9,6 +9,7 @@ import { allFilms, filmDisplayName, filmFromText } from '../core/films'
 import { nameHints } from '../core/nameHints'
 import { isZipFile, previewZip, readFiles, reversedSet } from '../core/zip'
 import { LabField, rememberLab } from './Editors'
+import { pickHint } from '../ui/pickHint'
 import { importScans, thumbnail } from '../core/importer'
 import { Progress, Sheet, toInputDate } from '../ui/common'
 import { PlacePicker } from './Editors'
@@ -160,7 +161,7 @@ export function ArchiveImport({ onClose, presetFile, presetFiles, stepLabel, onS
                 <p className="footnote">사진 {sources.length}장{thumbs.length < sources.length ? ` · 미리보기 ${thumbs.length}장 만드는 중` : ''}</p>
               </>
             )}
-            <p className="footnote">{presetFile ? '사진을 보고 카메라와 필름을 채워 주세요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요. 닫아도 대기열에 남아요.' : '파일명 순서대로 컷 번호가 붙어요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요.'}</p>
+            <p className="footnote">{presetFile ? '사진을 보고 카메라와 필름을 채워 주세요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요. 닫아도 대기열에 남아요.' : `${pickHint.trim()} 파일명 순서대로 컷 번호가 붙어요. 이름에 날짜나 필름이 있으면 미리 넣어 둬요.`.trim()}</p>
             {presetFile && <button className="btn" type="button" onClick={onClose}>나중에 이어하기</button>}
           </div>
 

@@ -118,6 +118,7 @@ struct RootView: View {
             if let roll = router.zipTargetRoll, let url = urls.first { router.openZip(url, roll: roll) }
             else { router.receiveZips(urls) }
         }
+        .overlay { if let fetching = router.fetching { FetchingOverlay(state: fetching) } }
         // 개발자 모드 샘플 기록: 비어 있으면 채우고, 화면 위에 '샘플' 표시
         .task { await SampleSeed.fillIfEmpty(context) }
         .overlay(alignment: .top) {

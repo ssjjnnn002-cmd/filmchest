@@ -11,7 +11,7 @@ import { previewZip } from '../core/zip'
 import { rollFilmName } from '../core/display'
 import { Field, Footnote, Group, Progress, Row, Section, Select, Spinner, Sub } from '../kit'
 import { Sheet, SheetBtn } from '../overlay'
-import { readBytes } from '../files'
+import { keepZips, readBytes } from '../files'
 import type { PickedFile } from '../pick'
 import { importScans, readFiles } from '../scan'
 import { useTheme } from '../theme'
@@ -45,7 +45,7 @@ export function IncomingImport({ files, onClose }: { files: PickedFile[]; onClos
           rolls.length === 0 ? '현상 맡긴 롤이 없으면 새 롤로 만들 수 있어요' : many ? '파일마다 롤을 골라 한 번에 가져와요' : '현상 맡긴 롤 중에서 골라요',
           () => setStep(many ? 'multi' : 'pending'))}
         {choice('기존 롤로 가져오기', many ? '대기열에 넣고 차례로 입력해요' : '예전에 찍은 롤을 롤 보관함에 넣어요',
-          () => { if (many) { nav.enqueueZipRolls(files); onClose() } else setStep('archive') })}
+          async () => { if (many) { nav.enqueueZipRolls(await keepZips(files)); onClose() } else setStep('archive') })}
       </Group>
     </Sheet>
   )
@@ -77,7 +77,7 @@ function ZipPreviewRow({ name, thumbs }: { name: string; thumbs?: string[] }) {
         : thumbs.length === 0 ? <Sub>미리 볼 사진이 없어요</Sub>
           : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: c.filmBase, borderRadius: 10 }} contentContainerStyle={{ padding: 6, gap: 4 }}>
-              {thumbs.map((u, i) => <Image key={i} source={{ uri: u }} style={{ width: 66, height: 46 }} resizeMode="cover" />)}
+              {thumbs.map((u, i) => <Image key={i} resizeMethod="resize" source={{ uri: u }} style={{ width: 66, height: 46 }} resizeMode="cover" />)}
             </ScrollView>
           )}
     </View>

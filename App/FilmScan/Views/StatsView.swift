@@ -173,7 +173,7 @@ struct StatsView: View {
         let labs = Dictionary(grouping: live.compactMap { $0.labName?.nilIfBlank }, by: { $0 }).map { StatSlice(name: $0.key, value: $0.value.count) }
         cloud("자주 간 장소", places, unit: "롤")
         cloud("필터", filterCounts.map { StatSlice(name: $0.key, value: $0.value) }, unit: "컷")
-        cloud("현상소", labs, unit: "롤")
+        cloud("현상", labs, unit: "롤")
         records(live)
     }
 

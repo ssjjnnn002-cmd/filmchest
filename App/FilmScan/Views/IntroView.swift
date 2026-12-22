@@ -26,17 +26,17 @@ struct IntroView: View {
         .task {
             if reduceMotion {
                 can = 1; cap = 1; leader = 1; holes = [true, true, true, true]
-                try? await Task.sleep(for: .milliseconds(700))
+                try? await Task.sleep(for: .milliseconds(400))
                 finish()
                 return
             }
-            withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.75).delay(0.1)) { can = 1 }
-            withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.4).delay(0.55)) { cap = 1 }
-            withAnimation(.timingCurve(0.45, 0.05, 0.2, 1, duration: 0.6).delay(0.75)) { leader = 1 }
+            withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.42).delay(0.04)) { can = 1 }
+            withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.24).delay(0.3)) { cap = 1 }
+            withAnimation(.timingCurve(0.45, 0.05, 0.2, 1, duration: 0.36).delay(0.42)) { leader = 1 }
             for i in holes.indices {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.55).delay(1.05 + Double(i) * 0.09)) { holes[i] = true }
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.55).delay(0.58 + Double(i) * 0.05)) { holes[i] = true }
             }
-            try? await Task.sleep(for: .milliseconds(2200))
+            try? await Task.sleep(for: .milliseconds(950))
             finish()
         }
     }
@@ -66,9 +66,9 @@ struct IntroView: View {
     private func finish() {
         guard !finished else { return }
         finished = true
-        withAnimation(.easeIn(duration: 0.4)) { opacity = 0 }
+        withAnimation(.easeIn(duration: 0.25)) { opacity = 0 }
         Task {
-            try? await Task.sleep(for: .milliseconds(400))
+            try? await Task.sleep(for: .milliseconds(250))
             onFinished()
         }
     }

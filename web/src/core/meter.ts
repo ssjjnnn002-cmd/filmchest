@@ -120,8 +120,8 @@ export function meterAlignText(offset: number): string {
   return `${1 - offset}번 기록이 1번 사진에 붙어요.`
 }
 
-export function meterProgress(shotCount: number, format: FilmFormat): { shot: number; capacity: number; percent: number } {
-  const capacity = framesPerRoll[format] ?? 36
+export function meterProgress(shotCount: number, format: FilmFormat, exposures?: number): { shot: number; capacity: number; percent: number } {
+  const capacity = exposures || (framesPerRoll[format] ?? 36)
   const percent = capacity > 0 ? Math.round((shotCount / capacity) * 100) : 0
   return { shot: shotCount, capacity, percent }
 }

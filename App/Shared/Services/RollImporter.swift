@@ -91,22 +91,22 @@ struct ImportOutcome: Sendable {
 }
 
 enum RollImporter {
-    static func analyze(zipURL: URL) async throws -> ScanPreview {
+    static func analyze(zipURL: URL, progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> ScanPreview {
         // 압축을 푼 폴더도 같은 길로
-        if ScanFolder.isFolder(zipURL) { return try await analyze(files: ScanFolder.images(in: zipURL)) }
+        if ScanFolder.isFolder(zipURL) { return try await analyze(files: ScanFolder.images(in: zipURL), progress: progress) }
         return try await Task.detached(priority: .userInitiated) {
-            let result = try ScanImporter.importZip(at: zipURL)
+            let result = try ScanImporter.importZip(at: zipURL, progress: progress)
             return ScanPreview(result: result, scanner: detectScanner(result))
         }.value
     }
 
     /// zip이 아닌 낱장 이미지 파일들 (zip이 섞여 있으면 zip을 우선)
-    static func analyze(files: [URL]) async throws -> ScanPreview {
+    static func analyze(files: [URL], progress: (@Sendable (Int, Int) -> Void)? = nil) async throws -> ScanPreview {
         if let zip = files.first(where: { $0.pathExtension.lowercased() == "zip" }) {
-            return try await analyze(zipURL: zip)
+            return try await analyze(zipURL: zip, progress: progress)
         }
         return try await Task.detached(priority: .userInitiated) {
-            let result = try ScanImporter.importFiles(files)
+            let result = try ScanImporter.importFiles(files, progress: progress)
             return ScanPreview(result: result, scanner: detectScanner(result))
         }.value
     }

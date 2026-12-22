@@ -17,6 +17,8 @@ struct ImportFlowView: View {
     @State private var roll: RollItem?
     @State private var thumbs: [CGImage] = []
     @State private var progress = (done: 0, total: 0)
+    /// 스캔 파일을 푸는 중 (몇 장째)
+    @State private var reading = (done: 0, total: 0)
     @State private var saving = false
     /// 암실 화면 (저장하는 동안 인화지에 사진이 떠오른다)
     @State private var darkroom: DarkroomProgress?
@@ -62,7 +64,15 @@ struct ImportFlowView: View {
                 } else if let savedCount, let roll {
                     doneView(count: savedCount, roll: roll)
                 } else if preview == nil {
-                    ProgressView("스캔 파일 확인 중…")
+                    VStack(spacing: 14) {
+                        ProgressView()
+                        Text("스캔 파일 확인 중").font(.headline)
+                        if reading.total > 1 {
+                            ProgressView(value: Double(reading.done), total: Double(reading.total)).tint(Theme.safelight)
+                            Text("\(reading.done) / \(reading.total)").font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: 260)
                 } else if let roll {
                     confirmView(roll)
                 } else {
@@ -334,7 +344,9 @@ struct ImportFlowView: View {
             if let preselectedRoll, Features.frameShift { meterOffset = preselectedRoll.meterOffset }
         }
         do {
-            let p = try await RollImporter.analyze(zipURL: zipURL)
+            let p = try await RollImporter.analyze(zipURL: zipURL) { done, total in
+                Task { @MainActor in reading = (max(done, reading.done), total) }
+            }
             preview = p
             // 고를 롤이 없으면 바로 새 롤 만들기
             if roll == nil, !candidates.contains(where: { $0.status == .atLab || $0.status == .finished }) {
@@ -432,7 +444,7 @@ struct RollRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(roll.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    StatusBadge(status: roll.status)
+                    StatusBadge(status: roll.status, selfDev: roll.isSelfDev)
                     if roll.isFavorite {
                         Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
                     }

@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, kept } from '../db'
 import { useNav } from '../App'
-import type { Roll } from '../core/types'
+import { isSelfDev, type Roll } from '../core/types'
 import { Confirm, Icon, PageHeader, Sheet } from '../ui/common'
 import { RollRow } from '../ui/RollRow'
+import { pickHint } from '../ui/pickHint'
 import { LabDropOff } from './Editors'
 import { ArchiveImport } from './ArchiveImport'
 import { isZipFile } from '../core/zip'
@@ -17,6 +18,8 @@ export function Pending() {
   const [clearQueue, setClearQueue] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const atLab = rolls.filter((r) => r.status === 'atLab')
+  // 자가현상은 맡긴 롤과 따로 묶는다
+  const developing = [{ title: '현상 맡김', rolls: atLab.filter((r) => !isSelfDev(r)) }, { title: '자가현상', rolls: atLab.filter(isSelfDev) }].filter((g) => g.rolls.length)
   const finished = rolls.filter((r) => r.status === 'finished')
 
   return (
@@ -61,7 +64,7 @@ export function Pending() {
         <input ref={fileInput} type="file" accept=".zip,application/zip,image/*" multiple hidden
           onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (!f.length) return; if (f.every(isZipFile)) nav.receiveZips(f); else nav.importScans(f) }} />
       </div>
-      <p className="footnote" style={{ marginTop: 8 }}>현상소에서 받은 zip을 고르세요. 사진 여러 장을 골라도 돼요.</p>
+      <p className="footnote" style={{ marginTop: 8 }}>현상소에서 받은 zip을 고르세요. 사진 여러 장을 골라도 돼요.{pickHint}</p>
       {__SAMPLE_ZIP__ && (
         <button className="btn small" style={{ marginTop: 10 }} onClick={async () => {
           const blob = await (await fetch(__SAMPLE_ZIP__)).blob()
@@ -71,11 +74,11 @@ export function Pending() {
 
       <DropZone />
 
-      {atLab.length > 0 && (
-        <div className="section">
-          <h2>현상 맡김 · {atLab.length}</h2>
+      {developing.map((g) => (
+        <div className="section" key={g.title}>
+          <h2>{g.title} · {g.rolls.length}</h2>
           <div className="group">
-            {atLab.map((r) => (
+            {g.rolls.map((r) => (
               // 옆에 두면 이름이 잘려서 버튼은 아래에 넓게 (아이폰과 같음)
               <div key={r.id} className="row static" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
                 <button style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0 }}
@@ -85,7 +88,7 @@ export function Pending() {
             ))}
           </div>
         </div>
-      )}
+      ))}
 
       {finished.length > 0 && (
         <div className="section">
@@ -96,7 +99,7 @@ export function Pending() {
               <div key={r.id} className="row static" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
                 <button style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', minWidth: 0 }}
                   onClick={() => nav.push({ type: 'roll', id: r.id })}><RollRow roll={r} /></button>
-                <button className="btn soft small" style={{ width: '100%' }} onClick={() => setDropOff(r)}>현상소 고르기</button>
+                <button className="btn soft small" style={{ width: '100%' }} onClick={() => setDropOff(r)}>현상 방법 고르기</button>
               </div>
             ))}
           </div>

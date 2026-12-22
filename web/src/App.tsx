@@ -133,10 +133,10 @@ export function App() {
   const pending = rolls.filter((r) => r.status === 'finished' || r.status === 'atLab').length
 
   useEffect(() => {
-    void purgeOldRolls()
-    void purgeOldCameras()
-    void removeDoubleLoads()
-    void migrateCameraPhotos()
+    // 정리는 시작 화면이 지나간 뒤 하나씩 (켤 때 한꺼번에 하면 느려진다)
+    window.setTimeout(() => void (async () => {
+      for (const job of [purgeOldRolls, purgeOldCameras, removeDoubleLoads, migrateCameraPhotos]) await Promise.resolve(job()).catch(() => {})
+    })(), 1_500)
     void db.zipQueue.orderBy('addedAt').toArray().then((rows) => {
       if (!rows.length || zipQueueRef.current.length) return
       setQueue(rows.map((r) => ({

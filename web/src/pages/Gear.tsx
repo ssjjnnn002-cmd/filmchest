@@ -10,6 +10,7 @@ import { fallbackLensSnapshot, lensSnapshot } from '../core/model3d'
 import { LensModel3D } from '../ui/Viewers'
 import { filterDiameters, filterKinds, groupPrice, lensSpec, parseLens } from '../core/optics'
 import type { FilmFormat, FilmLot, FilmStorage, GearFilter, Lens } from '../core/types'
+import { ShotsField } from './Editors'
 import { FILTER_KIND, expiredSince, formatInfo, kindOf, priceText, priceValue, uid } from '../core/types'
 import { glassPresets, isLensFilter } from '../core/filterLook'
 import { FilterRing } from '../ui/FilterRing'
@@ -256,7 +257,7 @@ export function GearBoard({ kind, layout, tag, search = '', grouped = false, fil
                 {/* 바둑판: 브랜드는 이름 위에 작게 (필름 이름이 먼저 눈에 들어오게, 아이폰과 같음) */}
                 {(grid || film?.brand || tag) && <small className="lot-brand">{film?.brand || '\u00a0'}{!grid && tag}</small>}
                 <b className={grid ? 'clamp-2 reserve-2' : 'truncate'}>{film ? (film.brand ? film.name : filmDisplayName(film)) : filmDisplayName(film)}</b>
-                <span className='sub truncate'>{formatInfo[lot.format].name} · {storageText(lot)}</span>
+                <span className='sub truncate'>{[formatInfo[lot.format].name, lot.exposures && `${lot.exposures}장`, storageText(lot)].filter(Boolean).join(' · ')}</span>
                 {grid && <span className="lot-step-space" />}
               </span>
               {!grid && <span className="lot-step-space" />}
@@ -568,6 +569,8 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
   const [filmId, setFilmId] = useState(lot?.filmId ?? '')
   const [format, setFormat] = useState<FilmFormat>(lot?.format ?? '135')
   const [count, setCount] = useState(lot?.count ?? 1)
+  // 한 롤이 몇 장짜리인지. 규격을 바꾸면 그 규격 기본값으로
+  const [shots, setShots] = useState<number | undefined>(lot?.exposures)
   const [lowAt, setLowAt] = useState(lot?.lowAt ?? 1)
   const [storage, setStorage] = useState<FilmStorage>(lot?.storage ?? 'fridge')
   const [storagePlace, setStoragePlace] = useState(lot?.storagePlace ?? '')
@@ -581,7 +584,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
   const fixedFilm = lot && filmById(filmId) && !filmId.startsWith('custom-') ? filmById(filmId) : undefined
   const save = async () => {
     const data: FilmLot = {
-      id: lot?.id ?? uid(), filmId, format, count, lowAt, storage, storagePlace: storage === 'custom' ? storagePlace.trim() || undefined : undefined, expiresAt: expires,
+      id: lot?.id ?? uid(), filmId, format, count, exposures: shots || formatInfo[format].count, lowAt, storage, storagePlace: storage === 'custom' ? storagePlace.trim() || undefined : undefined, expiresAt: expires,
       purchasedAt: date, price: groupPrice(price) || undefined, seller: seller.trim() || undefined,
       createdAt: lot?.createdAt ?? Date.now(),
     }
@@ -604,7 +607,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
       )}
       {!fixedFilm && (
         <FilmPicker format={format} anyFormat filmId={filmId || undefined}
-          onPick={(id, f) => { setFilmId(id); if (f) setFormat(f) }}
+          onPick={(id, f) => { setFilmId(id); if (f && f !== format) { setFormat(f); setShots(undefined) } }}
           onAddCustom={() => setCustomEdit('new')} onEditCustom={(id) => setCustomEdit(custom.find((r) => r.id === id) ?? null)}
           footer={lot && filmId && !filmById(filmId) && <p className="footnote warn">목록에서 찾을 수 없는 필름이에요. 그대로 저장해도 되고, 다시 고를 수 있어요.</p>} />
       )}
@@ -613,7 +616,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
         <div className="group">
           {!fixedFilm && <div className="field">
             <label htmlFor="lot-format">포맷</label>
-            <select id="lot-format" className="input" value={format} onChange={(e) => setFormat(e.target.value as FilmFormat)}>
+            <select id="lot-format" className="input" value={format} onChange={(e) => { setFormat(e.target.value as FilmFormat); setShots(undefined) }}>
               {formats.map((item) => <option key={item} value={item}>{formatInfo[item].name}</option>)}
             </select>
           </div>}
@@ -627,6 +630,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
               <button type="button" className="btn small" aria-label="수량 늘리기" onClick={() => setCount(Math.min(99, count + 1))}>+</button>
             </span>
           </div>
+          <ShotsField id="lot-shots" format={format} value={shots ?? formatInfo[format].count} onChange={setShots} />
           <div className="field"><label htmlFor="lot-low">부족 알림</label><input id="lot-low" className="input" inputMode="numeric" value={lowAt} onChange={(e) => setLowAt(Math.max(0, Math.min(20, Number(e.target.value.replace(/\D/g, '')) || 0)))} /></div>
           <div className="field">
             <label htmlFor="lot-keep">보관</label>

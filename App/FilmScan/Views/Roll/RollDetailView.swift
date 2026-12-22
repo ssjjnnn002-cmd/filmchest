@@ -53,6 +53,7 @@ struct RollDetailView: View {
     @State private var askFilmChange = false
     @State private var editingLab = false
     @State private var editingExpiry = false
+    @State private var editingShots = false
     @State private var confirmReverse = false
     /// 목록 가장자리 여백 (필름을 화면 끝까지 늘이려고 잰다)
     @State private var stripInset: CGFloat = 16
@@ -101,7 +102,7 @@ struct RollDetailView: View {
                     Button {
                         if roll.status == .atLab { router.pickZip(for: roll) } else { showDropOff = true }
                     } label: {
-                        Label(roll.status == .atLab ? "스캔 불러오기" : "현상소 고르기",
+                        Label(roll.status == .atLab ? "스캔 불러오기" : "현상 방법 고르기",
                               systemImage: roll.status == .atLab ? "square.and.arrow.down" : "shippingbox")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
@@ -112,7 +113,7 @@ struct RollDetailView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 } footer: {
-                    Text(roll.status == .atLab ? "현상소에서 받은 zip이나 사진을 골라요." : "고르면 현상 맡김으로 넘어가요.")
+                    Text(roll.status != .atLab ? "고르면 현상 단계로 넘어가요." : roll.isSelfDev ? "스캔한 사진 폴더나 zip을 골라요." : "현상소에서 받은 zip이나 폴더를 골라요.")
                 }
             }
 
@@ -239,7 +240,7 @@ struct RollDetailView: View {
             if showsScanSection {
             Section("현상 · 스캔") {
                 Button { editingLab = true } label: {
-                    LabeledContent("현상소") {
+                    LabeledContent("현상") {
                         HStack(spacing: 6) {
                             Text(roll.labName?.nilIfBlank ?? "없음")
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
@@ -247,7 +248,7 @@ struct RollDetailView: View {
                     }
                 }
                 .tint(.primary)
-                if let d = roll.droppedOffAt { LabeledContent("맡긴 날", value: Fmt.day.string(from: d)) }
+                if let d = roll.droppedOffAt { LabeledContent(roll.isSelfDev ? "현상한 날" : "맡긴 날", value: Fmt.day.string(from: d)) }
                 if let s = roll.scannerName { LabeledContent("스캐너", value: s) }
                 if let r = Resolution.text(width: roll.scanPixelWidth, height: roll.scanPixelHeight) {
                     LabeledContent("해상도", value: r)
@@ -320,7 +321,8 @@ struct RollDetailView: View {
                         // 촬영 중이면 다 찍고 새 필름을 넣는 건지 먼저 묻는다
                         if roll.status == .loaded, roll.camera != nil { askFilmChange = true } else { pickingFilm = true }
                     }
-                    Button("현상소 수정", systemImage: "building.2") { editingLab = true }
+                    Button("현상 수정", systemImage: "building.2") { editingLab = true }
+                    Button("필름 장수", systemImage: "number") { editingShots = true }
                     Button("필름 유통기한", systemImage: "calendar.badge.exclamationmark") { editingExpiry = true }
                     if (roll.frames ?? []).count > 1 {
                         Button("컷 순서 뒤집기", systemImage: "arrow.up.arrow.down") { confirmReverse = true }
@@ -346,6 +348,7 @@ struct RollDetailView: View {
             Button("취소", role: .cancel) {}
         }
         .sheet(isPresented: $editingExpiry) { FilmExpiryEditView(roll: roll) }
+        .sheet(isPresented: $editingShots) { FilmShotsEditView(roll: roll) }
         .sheet(isPresented: $editingLab) {
             LabEditView(roll: roll) { changed in if changed { rewritePhotos() } }
         }
@@ -444,7 +447,7 @@ struct RollDetailView: View {
             HStack {
                 Text("컷 기록")
                 Spacer()
-                if !shots.isEmpty { Text("\(shots.count) / \(roll.format.framesPerRoll)컷").textCase(nil) }
+                if !shots.isEmpty { Text("\(shots.count) / \(roll.shotCapacity)컷").textCase(nil) }
             }
         }
     }
@@ -469,7 +472,7 @@ struct RollDetailView: View {
             HStack(spacing: 16) {
                 FilmCanisterView(stock: roll.film, format: roll.format).frame(width: 96, height: 96)
                 VStack(alignment: .leading, spacing: 5) {
-                    StatusBadge(status: roll.status)
+                    StatusBadge(status: roll.status, selfDev: roll.isSelfDev)
                     Text(roll.filmName + (roll.shotISO.map { " @ ISO \($0)" } ?? "")).font(.title3.bold())
                     Text(roll.cameraName).font(.subheadline)
                     if let history = roll.cameraHistoryText {
@@ -478,6 +481,7 @@ struct RollDetailView: View {
                     if let lens = roll.lens?.displayName ?? roll.fixedLensLabel {
                         Text(lens).font(.caption).foregroundStyle(.secondary)
                     }
+                    if let n = roll.exposures, n > 0 { Text("\(n)장 필름").font(.caption).foregroundStyle(.secondary) }
                     Text(roll.dateRangeText).font(.caption).foregroundStyle(.secondary)
                     // 빈티지 필름: 유통기한이 얼마나 지났는지
                     if let exp = roll.filmExpiresAt {
@@ -599,7 +603,7 @@ struct RollDetailView: View {
 
     /// 촬영일이 덮는 컷 "1–18번" (시작 컷을 모르는 날은 고르게 나눈 값이라 "약")
     private func dayRange(_ day: ShootingDay) -> String {
-        let total = roll.frameCount ?? (roll.frames ?? []).map(\.index).max() ?? roll.format.nominalFrameCount
+        let total = roll.frameCount ?? (roll.frames ?? []).map(\.index).max() ?? roll.shotCapacity
         let resolved = RangeEdit.resolvedDays(roll.shootingDays, frameCount: total)
         guard let i = resolved.firstIndex(where: { $0.id == day.id }), let start = resolved[i].startFrame else { return "" }
         let r = RangeEdit.span(start: start, nextStart: i + 1 < resolved.count ? resolved[i + 1].startFrame : nil, frameCount: total)
@@ -610,7 +614,7 @@ struct RollDetailView: View {
     /// "1–12번" 같은 구간 표시
     private var placeRanges: [(segment: LocationSegment, range: String)] {
         let list = roll.sortedLocations
-        let total: Int? = roll.frameCount ?? (roll.frames ?? []).map(\.index).max() ?? roll.format.nominalFrameCount
+        let total: Int? = roll.frameCount ?? (roll.frames ?? []).map(\.index).max() ?? roll.shotCapacity
         return list.enumerated().map { i, seg in
             let end = i + 1 < list.count ? list[i + 1].startFrame - 1 : total
             if let end, end > seg.startFrame { return (seg, "\(seg.startFrame)–\(end)번") }
@@ -666,7 +670,7 @@ struct RollShotsView: View {
 
     private var meterSummary: some View {
         let shots = roll.meterShots
-        let capacity = roll.format.framesPerRoll
+        let capacity = roll.shotCapacity
         let percent = capacity > 0 ? Int((Double(shots.count) / Double(capacity) * 100).rounded()) : 0
         let prewind = roll.meterPrewind == true
         return Section {
@@ -927,13 +931,13 @@ private struct LabEditView: View {
                     LabField(lab: $lab)
                 } footer: {
                     if (roll.frames ?? []).contains(where: { $0.assetIdentifier != nil }) {
-                        Text("사진 앱 사진의 현상소 정보도 바꿔요.")
+                        Text("사진 앱 사진의 현상 정보도 바꿔요.")
                     }
                 }
             }
             .filmForm()
             .filmKeyboard()
-            .navigationTitle("현상소")
+            .navigationTitle("현상")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -986,6 +990,33 @@ private struct FilmExpiryEditView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("저장") { roll.filmExpiresAt = date; dismiss() } }
             }
             .onAppear { date = roll.filmExpiresAt ?? Date() }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+/// 롤에 넣은 필름이 몇 장짜리인지
+private struct FilmShotsEditView: View {
+    @Bindable var roll: RollItem
+    @Environment(\.dismiss) private var dismiss
+    @State private var shots = 0
+
+    var body: some View {
+        NavigationStack {
+            Form { Section { ShotsField(format: roll.format, shots: $shots) } }
+                .filmForm()
+                .filmKeyboard()
+                .navigationTitle("필름 장수")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("저장") { roll.exposures = shots; dismiss() }.disabled(shots < 1)
+                    }
+                }
+                .onAppear { shots = roll.shotCapacity }
         }
         .presentationDetents([.medium])
     }

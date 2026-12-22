@@ -42,10 +42,27 @@ export function setSampleMode(on: boolean) {
 
 let revision = 0
 const listeners = new Set<() => void>()
-function changed() {
+// 바뀐 표만 알린다: 롤 하나를 고쳤다고 모든 화면이 모든 것을 다시 읽으면 스크롤이 끊긴다
+let dirty = new Set<string>()
+let everything = false
+let queued = false
+const queries = new Set<{ tables: Set<string>; run: () => void }>()
+/** 읽는 중인 조회들이 어떤 표를 봤는지 적는다 */
+const reading = new Set<Set<string>>()
+const touch = (name: string) => { reading.forEach((s) => s.add(name)) }
+function changed(name?: string) {
   revision += 1
+  if (name) dirty.add(name)
+  else everything = true
   // 한 번에 여러 번 바뀌어도 화면은 한 번만 다시 읽게
-  queueMicrotask(() => listeners.forEach((fn) => fn()))
+  if (queued) return
+  queued = true
+  queueMicrotask(() => {
+    const names = dirty, all = everything
+    dirty = new Set(); everything = false; queued = false
+    for (const q of [...queries]) if (all || !q.tables.size || [...q.tables].some((t) => names.has(t))) q.run()
+    listeners.forEach((fn) => fn())
+  })
 }
 export const storeRevision = () => revision
 export function subscribe(fn: () => void) {
@@ -67,7 +84,7 @@ export function readTombs(): Tombs {
   try { return JSON.parse(getPref('syncTombs', '{}')) as Tombs } catch { return {} }
 }
 export const writeTombs = (t: Tombs) => { if (!isSampleMode()) setPref('syncTombs', JSON.stringify(t)) }
-const get = (o: Doc, path: string) => path.split('.').reduce((v, k) => v?.[k], o)
+const get = (o: Doc, path: string) => !path.includes('.') ? o[path] : path.split('.').reduce((v, k) => v?.[k], o)
 const cmp = (a: any, b: any) => (a === b ? 0 : a === undefined ? 1 : b === undefined ? -1 : a < b ? -1 : 1)
 const clone = <T,>(o: T): T => (o === undefined ? o : JSON.parse(JSON.stringify(o)))
 
@@ -83,37 +100,42 @@ function lightDoc<T extends Doc>(row: T): T {
 }
 
 export class Collection<T extends Doc> {
-  constructor(private table: Table<T, any>, private pick: (row: T) => boolean, private order?: string, private desc = false) {}
+  constructor(private table: Table<T, any>, private pick: (row: T) => boolean, private order?: string, private desc = false, private eq?: { field: string; value: any }) {}
   private rows() {
-    const list = this.table.all().filter(this.pick)
+    const from = this.eq ? this.table.having(this.eq.field, this.eq.value) : this.table.all()
+    const list = from.filter(this.pick)
     if (this.order) list.sort((a, b) => cmp(get(a, this.order!), get(b, this.order!)))
     if (this.desc) list.reverse()
     return list
   }
-  reverse() { return new Collection(this.table, this.pick, this.order, !this.desc) }
-  filter(fn: (row: T) => boolean) { return new Collection(this.table, (r) => this.pick(r) && fn(r), this.order, this.desc) }
+  reverse() { return new Collection(this.table, this.pick, this.order, !this.desc, this.eq) }
+  filter(fn: (row: T) => boolean) { return new Collection(this.table, (r) => this.pick(r) && fn(r), this.order, this.desc, this.eq) }
   async toArray() { return this.rows().map(clone) }
   async sortBy(field: string) {
     const list = this.rows().sort((a, b) => cmp(get(a, field), get(b, field)))
     return (this.desc ? list.reverse() : list).map(clone)
   }
+  /** 고른 하나만 (나머지는 복사하지 않는다) */
+  async choose(fn: (rows: readonly T[]) => T | undefined) { return clone(fn(this.rows())) }
   async first() { return clone(this.rows()[0]) }
   async count() { return this.rows().length }
   async delete() {
     const keys = this.rows().map((r) => this.table.keyOf(r))
     for (const k of keys) this.table.remove(k)
-    if (keys.length) changed()
+    if (keys.length) changed(this.table.name)
     return keys.length
   }
   async modify(patch: Partial<T> | ((row: T) => void)) {
     const rows = this.rows()
-    for (const r of rows) {
-      const next = clone(r)
-      if (typeof patch === 'function') patch(next)
-      else Object.assign(next, patch)
-      this.table.write(next)
-    }
-    if (rows.length) changed()
+    this.table.together(() => {
+      for (const r of rows) {
+        const next = clone(r)
+        if (typeof patch === 'function') patch(next)
+        else Object.assign(next, patch)
+        this.table.write(next)
+      }
+    })
+    if (rows.length) changed(this.table.name)
     return rows.length
   }
 }
@@ -122,10 +144,26 @@ export class Table<T extends Doc, K extends string = string> {
   private cache: Map<string, T> | null = null
   constructor(readonly name: string, readonly key: string = 'id') { tables.add(this) }
   /** 저장소를 바꿨을 때 다시 읽게 */
-  reset() { this.cache = null }
+  reset() { this.cache = null; this.index.clear() }
+  /** 칸 값으로 미리 묶어 둔 줄 (롤마다 모든 사진을 훑지 않게). 쓰면 버리고 다음에 다시 만든다 */
+  private index = new Map<string, Map<any, T[]>>()
+  having(field: string, value: any): T[] {
+    const rows = this.all()
+    let by = this.index.get(field)
+    if (!by) {
+      by = new Map()
+      for (const r of rows) { const v = get(r, field), list = by.get(v); if (list) list.push(r); else by.set(v, [r]) }
+      this.index.set(field, by)
+    }
+    return by.get(value) ?? []
+  }
+  /** 여러 줄을 한 번에 저장 (줄마다 따로 저장하면 느리다) */
+  together(fn: () => void) { sql.withTransactionSync(fn) }
+  private one(id: any) { this.all(); return this.cache!.get(String(id)) }
 
   keyOf(row: T) { return String(row[this.key]) }
   all(): T[] {
+    touch(this.name)
     if (!this.cache) {
       this.cache = new Map()
       for (const r of sql.getAllSync<{ id: string; data: string }>('SELECT id, data FROM docs WHERE coll = ?', this.name)) {
@@ -137,6 +175,7 @@ export class Table<T extends Doc, K extends string = string> {
   write(row: T) {
     this.all()
     if (!remote && SYNC_TABLES.includes(this.name)) row = { ...row, updatedAt: Date.now() }
+    this.index.clear()
     const id = this.keyOf(row)
     // undefined 필드는 지운다 (웹 Dexie와 같게)
     const clean = JSON.parse(JSON.stringify(row))
@@ -146,31 +185,33 @@ export class Table<T extends Doc, K extends string = string> {
   remove(id: string) {
     this.all()
     if (!remote && SYNC_TABLES.includes(this.name) && this.cache!.has(id)) writeTombs(addTomb(readTombs(), this.name, id))
+    this.index.clear()
     this.cache!.delete(id)
     sql.runSync('DELETE FROM docs WHERE coll = ? AND id = ?', this.name, id)
   }
 
-  async get(id: K | undefined | null) { return id == null ? undefined : clone(this.all().find((r) => this.keyOf(r) === String(id))) }
-  getSync(id: K | undefined | null) { return id == null ? undefined : clone(this.all().find((r) => this.keyOf(r) === String(id))) }
-  async put(row: T) { this.write(row); changed(); return this.keyOf(row) as K }
+  async get(id: K | undefined | null) { return id == null ? undefined : clone(this.one(id)) }
+  getSync(id: K | undefined | null) { return id == null ? undefined : clone(this.one(id)) }
+  async put(row: T) { this.write(row); changed(this.name); return this.keyOf(row) as K }
   async add(row: T) { return this.put(row) }
-  async bulkAdd(rows: T[]) { for (const r of rows) this.write(r); if (rows.length) changed() }
+  async bulkAdd(rows: T[]) { if (!rows.length) return; this.together(() => { for (const r of rows) this.write(r) }); changed(this.name) }
   async bulkPut(rows: T[]) { return this.bulkAdd(rows) }
   async update(id: K, patch: Partial<T>) {
-    const row = this.all().find((r) => this.keyOf(r) === String(id))
+    const row = this.one(id)
     if (!row) return 0
     const next = { ...clone(row), ...patch }
     for (const k of Object.keys(patch)) if ((patch as Doc)[k] === undefined) delete (next as Doc)[k]
     this.write(next)
-    changed()
+    changed(this.name)
     return 1
   }
-  async delete(id: K) { this.remove(String(id)); changed() }
+  async delete(id: K) { this.remove(String(id)); changed(this.name) }
   async clear() {
     this.all()
+    this.index.clear()
     this.cache!.clear()
     sql.runSync('DELETE FROM docs WHERE coll = ?', this.name)
-    changed()
+    changed(this.name)
   }
   async toArray() { return this.all().map(clone) }
   /**
@@ -178,6 +219,7 @@ export class Table<T extends Doc, K extends string = string> {
    * 글자 검색으로 후보만 고르고, 캐시(all)도 건드리지 않는다.
    */
   deletedOnly(): T[] {
+    touch(this.name)
     try {
       const rows = sql.getAllSync<{ data: string }>(
         `SELECT data FROM docs WHERE coll = ? AND instr(data, '"deletedAt":') > 0`,
@@ -199,7 +241,7 @@ export class Table<T extends Doc, K extends string = string> {
   toArraySync() { return this.all().map(clone) }
   where(field: string) {
     return {
-      equals: (v: any) => new Collection<T>(this, (r) => get(r, field) === v),
+      equals: (v: any) => new Collection<T>(this, () => true, undefined, false, { field, value: v }),
       anyOf: (list: any[]) => new Collection<T>(this, (r) => list.includes(get(r, field))),
     }
   }
@@ -222,12 +264,17 @@ export function useLiveQuery<R>(fn: () => Promise<R> | R, deps: any[] = [], init
   fnRef.current = fn
   useEffect(() => {
     let alive = true
-    const run = () => {
-      Promise.resolve(fnRef.current()).then((v) => { if (alive) setValue(v) }).catch(() => {})
+    let turn = 0
+    const query = { tables: new Set<string>(), run: () => {} }
+    query.run = () => {
+      const mine = ++turn
+      reading.add(query.tables)
+      const done = () => { if (mine === turn) reading.delete(query.tables) }
+      Promise.resolve().then(() => fnRef.current()).then((v) => { done(); if (alive && mine === turn) setValue(v) }, done)
     }
-    run()
-    const off = subscribe(run)
-    return () => { alive = false; off() }
+    queries.add(query)
+    query.run()
+    return () => { alive = false; queries.delete(query); reading.delete(query.tables) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
   return value

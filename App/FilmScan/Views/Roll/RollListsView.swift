@@ -253,7 +253,7 @@ struct PendingView: View {
                 Button("zip 파일 열기", systemImage: "doc.zipper") { router.pickZip() }
             } footer: {
                 #if os(iOS)
-                Text("파일 앱에서 zip을 공유 → '필름함'을 눌러도 돼요. 여러 개도 돼요.")
+                Text("다 고른 뒤 오른쪽 위 '열기'를 눌러야 들어와요. 파일 앱에서 zip을 공유 → '필름함'을 눌러도 돼요.")
                 #else
                 Text("zip 파일을 창으로 끌어다 놓아도 돼요.")
                 #endif
@@ -263,16 +263,22 @@ struct PendingView: View {
             let finished = rolls.filter { $0.deletedAt == nil && $0.status == .finished }
 
             if !atLab.isEmpty {
-            Section("현상 맡김 · \(atLab.count)") {
-                ForEach(atLab) { roll in
-                    pendingRow(roll, label: "불러오기", prominent: true) { router.pickZip(for: roll) }
+            // 자가현상은 맡긴 롤과 따로 묶는다
+            ForEach([false, true], id: \.self) { own in
+                let group = atLab.filter { $0.isSelfDev == own }
+                if !group.isEmpty {
+                    Section("\(own ? SelfDev.name : "현상 맡김") · \(group.count)") {
+                        ForEach(group) { roll in
+                            pendingRow(roll, label: "불러오기", prominent: true) { router.pickZip(for: roll) }
+                        }
+                    }
                 }
             }
             }
             if !finished.isEmpty {
             Section("촬영 완료 · \(finished.count)") {
                 ForEach(finished) { roll in
-                    pendingRow(roll, label: "현상소 고르기", prominent: false) { dropOff = roll }
+                    pendingRow(roll, label: "현상 방법 고르기", prominent: false) { dropOff = roll }
                 }
             }
             }
@@ -357,12 +363,12 @@ struct PendingView: View {
     }
 
     private func enqueue(_ urls: [URL]) {
-        let jobs = ImportQueueStore.add(urls)
-        guard !jobs.isEmpty else { return }
-        let wasEmpty = queue.isEmpty
-        queue = ImportQueueStore.load()
-        guard wasEmpty, let first = jobs.first else { return }
         Task { @MainActor in
+            let wasEmpty = queue.isEmpty
+            let jobs = await router.addToQueue(urls)
+            guard !jobs.isEmpty else { return }
+            queue = ImportQueueStore.load()
+            guard wasEmpty, let first = jobs.first else { return }
             try? await Task.sleep(for: .milliseconds(600))
             if presented == nil { presented = first }
         }
@@ -898,7 +904,7 @@ struct RollGridCard: View {
                 HStack(spacing: 4) {
                     Text(roll.displayTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 0)
-                    StatusBadge(status: roll.status)
+                    StatusBadge(status: roll.status, selfDev: roll.isSelfDev)
                 }
                 Text([roll.hasCustomTitle ? roll.filmName : nil, roll.cameraName].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Text(roll.dateRangeText).font(.caption2).foregroundStyle(.secondary).lineLimit(1)

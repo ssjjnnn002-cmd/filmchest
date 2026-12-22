@@ -51,7 +51,7 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
   const [quick, setQuick] = useState(false)
 
   useEffect(() => {
-    readFiles(files).then(async (r) => {
+    readFiles(files, setProgress).then(async (r) => {
       setScan(r)
       const pre = rollId ? await db.rolls.get(rollId) : undefined
       setRoll(pre)
@@ -106,7 +106,13 @@ export function ImportFlow({ files, rollId, onClose }: { files: PickedFile[]; ro
 
   return (
     <Sheet title="스캔 불러오기" onClose={phase === 'saving' ? () => {} : onClose} left={phase === 'saving' ? <View /> : undefined}>
-      {phase === 'analyzing' ? <Empty icon="" title=""><Spinner /><EmptyText>스캔 파일 확인 중…</EmptyText></Empty> : null}
+      {phase === 'analyzing' ? (
+        <Empty icon="" title="">
+          <Spinner /><EmptyText>스캔 파일 확인 중</EmptyText>
+          {progress.total > 1 ? <View style={{ alignSelf: 'stretch', paddingHorizontal: 8 }}><Progress done={progress.done} total={progress.total} /></View> : null}
+          {progress.total > 1 ? <EmptyText>{progress.done} / {progress.total}</EmptyText> : null}
+        </Empty>
+      ) : null}
       {phase === 'error' ? <Empty icon="" title="불러오지 못했어요"><EmptyText>{error}</EmptyText></Empty> : null}
 
       {scan && phase === 'pick' ? (
@@ -163,7 +169,7 @@ function Summary({ name, thumbs, count, scanner }: { name?: string; thumbs: stri
       {name ? <View style={{ paddingHorizontal: 4, marginBottom: 6 }}><RowText>{name}</RowText></View> : null}
       {thumbs.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: c.filmBase, borderRadius: 14 }} contentContainerStyle={{ padding: 6, gap: 4 }}>
-          {thumbs.map((u, i) => <Image key={i} source={{ uri: u }} style={{ width: 66, height: 44 }} resizeMode="cover" />)}
+          {thumbs.map((u, i) => <Image key={i} resizeMethod="resize" source={{ uri: u }} style={{ width: 66, height: 44 }} resizeMode="cover" />)}
         </ScrollView>
       ) : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 }}>
