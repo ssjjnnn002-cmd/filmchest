@@ -30,6 +30,12 @@ struct IntroView: View {
                 finish()
                 return
             }
+            // 켜자마자는 기록을 읽느라 화면이 잠깐 멈춘다. 그때 그리기 시작하면 그림이 통째로 건너뛰어진다
+            for _ in 0..<40 {
+                let start = ContinuousClock.now
+                try? await Task.sleep(for: .milliseconds(30))
+                if ContinuousClock.now - start < .milliseconds(60) { break }
+            }
             withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.42).delay(0.04)) { can = 1 }
             withAnimation(.timingCurve(0.65, 0, 0.35, 1, duration: 0.24).delay(0.3)) { cap = 1 }
             withAnimation(.timingCurve(0.45, 0.05, 0.2, 1, duration: 0.36).delay(0.42)) { leader = 1 }
