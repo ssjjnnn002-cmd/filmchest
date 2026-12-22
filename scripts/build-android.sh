@@ -12,7 +12,7 @@ BT=$ANDROID_HOME/build-tools/36.0.0
 # 이 빌드 시각을 앱과 릴리스(apk.json)에 적어 두면 갤럭시 설정의 '업데이트 확인'이 새 버전을 알아본다
 BUILT=$(date +%s)
 printf '// 자동 생성: scripts/build-android.sh가 APK를 만들 때 시각을 적는다. 여기서 고치지 말 것.\nexport const APK_BUILT = %s\n' "$BUILT" > galaxy/src/apkBuild.ts
-(cd galaxy/android && ./gradlew :app:assembleRelease --no-daemon -q)
+(cd galaxy/android && ./gradlew :app:assembleRelease --no-daemon -q -PreactNativeArchitectures=arm64-v8a)
 cp galaxy/android/app/build/outputs/apk/release/app-release.apk /tmp/filmchest-fat.apk
 zip -d /tmp/filmchest-fat.apk 'lib/armeabi-v7a/*' 'lib/x86/*' 'lib/x86_64/*' || true
 $BT/zipalign -f -p 4 /tmp/filmchest-fat.apk /tmp/filmchest-aligned.apk

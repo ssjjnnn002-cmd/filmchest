@@ -7,6 +7,8 @@ import { openAppSettings } from './backup'
 import { Btn, Footnote } from './kit'
 
 const inFlight = new Set<string>()
+/** 갤러리에 넣기가 끝나면 떠 있는 버튼들이 다시 확인한다 (스캔을 불러오며 저장한 경우) */
+const savedListeners = new Set<() => void>()
 
 /** 롤 사진 전부를 그 롤 앨범에 넣는다. old: 예전에 넣은 사진 (있으면 지우고 새로 넣어 두 장씩 생기지 않게) */
 export async function saveRollToGallery(rollId: string, title: string, old: string[], onProgress?: (done: number, total: number) => void): Promise<GalleryResult & { total: number; album: string }> {
@@ -17,7 +19,10 @@ export async function saveRollToGallery(rollId: string, title: string, old: stri
   try {
     if (old.length && !(await removeFromGallery(old))) return { saved: 0, denied: false, total: files.length, album, error: '예전 사진을 바꾸도록 허용해 주세요' }
     return { ...(await saveImagesToGallery(files, album, onProgress)), total: files.length, album }
-  } finally { inFlight.delete(rollId) }
+  } finally {
+    inFlight.delete(rollId)
+    savedListeners.forEach((f) => f())
+  }
 }
 
 /** 저장한 결과를 알리는 말 */
@@ -38,7 +43,12 @@ export function RollGalleryButton({ rollId, title, onToast, block }: {
 
   // 이미 넣어 둔 롤이면 어느 앨범인지 보여 준다
   const check = () => rollGalleryIds(rollId).then(async (ids) => setAlbum(ids.length ? await rollAlbumName(rollId, `필름함 ${title}`) : undefined))
-  useEffect(() => { void check() }, [rollId])
+  useEffect(() => {
+    const recheck = () => { void check() }
+    recheck()
+    savedListeners.add(recheck)
+    return () => { savedListeners.delete(recheck) }
+  }, [rollId, title])
 
   const save = async () => {
     setBusy('저장 중…')
