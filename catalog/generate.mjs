@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { cameras } from './cameras.mjs'
 import { shutters } from './shutters.mjs'
 import { comps } from './comps.mjs'
+import { modes } from './modes.mjs'
+import { cameraCloses, lensCloses } from './closes.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const header = '// 자동 생성 파일 — 직접 고치지 말고 catalog/cameras.mjs를 고친 뒤 `node catalog/generate.mjs` 실행\n'
@@ -30,6 +32,11 @@ for (const k of Object.keys(shutters)) {
 for (const k of Object.keys(comps)) {
   if (!cameras.some((c) => `${c.brand} ${c.model}` === k)) throw new Error(`노출 보정 목록에 없는 기종: ${k}`)
 }
+for (const [what, map] of [['자동 노출', modes], ['최소 조리개', cameraCloses]]) for (const k of Object.keys(map)) {
+  if (!cameras.some((c) => `${c.brand} ${c.model}` === k)) throw new Error(`${what} 목록에 없는 기종: ${k}`)
+}
+const autoOf = (c) => modes[`${c.brand} ${c.model}`]
+const closeOf = (c) => cameraCloses[`${c.brand} ${c.model}`]
 // shutter: [] = 셔터 자동(조리개 우선, 다이얼 A만), [x, 초] = 1/x ~ 초. program: P 모드가 있음 (완전 자동이면 [] + program)
 const shutterOf = (c) => { const v = shutters[`${c.brand} ${c.model}`]; return v === undefined ? undefined : typeof v === 'string' ? [] : v.filter((x) => typeof x === 'number') }
 // comp: 고를 수 있는 노출 보정 값 (EV). 없으면 기본 (완전 자동은 없음, 그 밖은 ±2 ⅓ 단계)
@@ -42,7 +49,7 @@ const s = (v) => (v === undefined ? 'nil' : JSON.stringify(v))
 const swiftRows = cameras.map((c) =>
   `        CatalogCamera(brand: ${s(c.brand)}, model: ${s(c.model)}, style: .${c.style}, format: ${swiftFormat[c.f ?? '135']}, ` +
   `mount: ${s(c.m)}, lens: ${s(c.l)}, battery: ${s(c.b)}, aka: ${JSON.stringify(c.aka ?? [])}` +
-  (shutterOf(c) ? `, shutter: [${shutterOf(c).join(', ')}]` : '') + (programOf(c) ? ', program: true' : '') + (compOf(c) ? `, comp: [${compOf(c).join(', ')}]` : '') + '),')
+  (shutterOf(c) ? `, shutter: [${shutterOf(c).join(', ')}]` : '') + (programOf(c) ? ', program: true' : '') + (compOf(c) ? `, comp: [${compOf(c).join(', ')}]` : '') + (autoOf(c) !== undefined ? `, auto: "${autoOf(c)}"` : '') + (closeOf(c) ? `, close: ${closeOf(c)}` : '') + '),')
 const swift = `${header}import FilmScanCore
 
 extension CameraCatalog {
@@ -64,6 +71,8 @@ const tsRows = cameras.map((c) => {
   if (shutterOf(c)) o.shutter = shutterOf(c)
   if (programOf(c)) o.program = true
   if (compOf(c)) o.comp = compOf(c)
+  if (autoOf(c) !== undefined) o.auto = autoOf(c)
+  if (closeOf(c)) o.close = closeOf(c)
   return `  ${JSON.stringify(o)},`
 })
 const ts = `${header}import type { CatalogCamera } from './cameras'
@@ -86,12 +95,18 @@ for (const [mount, list] of Object.entries(lenses)) {
     seenLens.add(name)
   }
 }
+for (const k of Object.keys(lensCloses)) if (!Object.values(lenses).some((l) => l.includes(k))) throw new Error(`최소 조리개 목록에 없는 렌즈: ${k}`)
 const lensSwift = `${lensHeader}import Foundation
 
 /// 마운트별로 잘 알려진 렌즈 (렌즈 입력 추천용)
 enum LensCatalog {
     static let byMount: [String: [String]] = [
 ${Object.entries(lenses).map(([m, l]) => `        ${JSON.stringify(m)}: ${JSON.stringify(l)},`).join('\n')}
+    ]
+
+    /// 최소 조리개 (f/22가 아닌 렌즈만, 이름은 소문자·빈칸 없이)
+    static let minApertures: [String: Double] = [
+${Object.entries(lensCloses).map(([k, v]) => `        ${JSON.stringify(k.toLowerCase().replace(/\s+/g, ''))}: ${v},`).join('\n')}
     ]
 
     /// 마운트 이름은 대소문자를 가리지 않는다. text가 있으면 그 글자가 들어간 렌즈만.
@@ -105,7 +120,7 @@ ${Object.entries(lenses).map(([m, l]) => `        ${JSON.stringify(m)}: ${JSON.s
 `
 fs.writeFileSync(path.join(root, 'App/Shared/Model/LensCatalogData.swift'), lensSwift)
 fs.writeFileSync(path.join(root, 'web/src/core/lensData.ts'),
-  `${lensHeader}/** 마운트별로 잘 알려진 렌즈 */\nexport const lensData: Record<string, string[]> = ${JSON.stringify(lenses, null, 2)}\n`)
+  `${lensHeader}/** 마운트별로 잘 알려진 렌즈 */\nexport const lensData: Record<string, string[]> = ${JSON.stringify(lenses, null, 2)}\n\n/** 최소 조리개 (f/22가 아닌 렌즈만, 이름은 소문자·빈칸 없이) */\nexport const lensCloseData: Record<string, number> = ${JSON.stringify(Object.fromEntries(Object.entries(lensCloses).map(([k, v]) => [k.toLowerCase().replace(/\s+/g, ''), v])), null, 2)}\n`)
 const lensCount = Object.values(lenses).reduce((n, list) => n + list.length, 0)
 console.log(`렌즈 ${lensCount}개 · 마운트 ${Object.keys(lenses).length}개 → iOS, 웹`)
 

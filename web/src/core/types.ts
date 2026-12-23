@@ -42,6 +42,16 @@ export function weatherText(w: WeatherNote) {
   return `${t} ${Math.round(w.temperature)}°`
 }
 
+/** 카메라 노출 사양 (장비에서 직접 고친 값). shutter: [] = 직접 못 맞춤, [x, 초] = 1/x ~ 초. auto: 'A' 조리개 우선, 'S' 셔터 우선, 'AS' 둘 다, '' 없음 */
+export interface BodySpec {
+  shutter: number[]
+  auto: string
+  program: boolean
+  /** 렌즈 일체형만: 최대·최소 조리개 */
+  open?: number
+  close?: number
+}
+
 export interface Camera {
   id: string
   brand: string
@@ -84,6 +94,8 @@ export interface Camera {
   lensIds?: string[]
   /** 디지털 카메라: 필름을 넣지 않는다 (장비·지출·통계에만, 렌즈는 어댑터로 같이 쓴다) */
   digital?: boolean
+  /** 직접 고친 노출 사양. 없으면 카메라 목록 값 */
+  spec?: BodySpec
   /** 판 날짜와 판 값. 있으면 '판 장비' (목록 맨 아래, 개수·필름 장착에서 빠진다) */
   soldAt?: number
   soldPrice?: string
@@ -101,6 +113,8 @@ export interface Lens {
   apertureOpen?: string
   /** 최소개방. 예: "16" */
   apertureClose?: string
+  /** 렌즈에 든 셔터 [최고 1/x, 최저 초]. 없으면 카메라 셔터 */
+  shutter?: number[]
   hasPhoto?: boolean
   purchasedAt?: number
   price?: string

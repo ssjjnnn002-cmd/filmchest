@@ -6,6 +6,7 @@ import type { Camera, Lens } from '../core/types'
 import { lensSpec } from '../core/optics'
 import { formatInfo, priceText, priceValue, uid } from '../core/types'
 import { TagField } from '../ui/gearExtras'
+import { specLine } from '../core/exposure'
 import { profileFor } from '../core/profiles'
 import { lensesFor } from '../core/lenses'
 import { Model3D } from '../ui/Viewers'
@@ -109,6 +110,7 @@ export function CameraDetail({ id }: { id: string }) {
           : <div style={{ width: '100%', marginBlock: 10 }}><Model3D profile={profileFor(camera.brand, camera.model, camera.style)} color="#1C1C1E" height={240} /></div>}
         <h2 style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{camera.brand} {camera.model}</h2>
         <span className="sub">{[formatInfo[camera.format].name, camera.mount ? `${camera.mount} 마운트` : camera.fixedLens].filter(Boolean).join(' · ')}</span>
+        {!camera.digital && specLine(camera) && <span className="sub">{specLine(camera)}</span>}
       </div>
 
       <TagField tags={camera.tags ?? []} setTags={(tags) => db.cameras.update(id, { tags })} />

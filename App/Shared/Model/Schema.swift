@@ -50,6 +50,8 @@ final class CameraItem {
     var linkedLensIDs: [UUID] = []
     /// 디지털 카메라: 필름을 넣지 않는다 (장비·지출·통계에만, 렌즈는 어댑터로 같이 쓴다)
     var digital: Bool = false
+    /// 직접 고친 노출 사양 (BodySpec JSON). 없으면 카메라 목록 값
+    var specJSON: String?
     /// 판 날짜와 판 값. 있으면 '판 장비' (목록 맨 아래, 개수·필름 장착에서 빠진다)
     var soldAt: Date?
     var soldPrice: String?
@@ -72,6 +74,24 @@ final class CameraItem {
 
     var displayName: String { "\(brand) \(model)" }
     var isInterchangeable: Bool { !(mount ?? "").isEmpty }
+
+    /// 직접 고친 노출 사양 (nil이면 목록 값을 따른다)
+    var customSpec: BodySpec? {
+        get { specJSON.flatMap { try? JSONDecoder().decode(BodySpec.self, from: Data($0.utf8)) } }
+        set { specJSON = newValue.flatMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) } }
+    }
+    var catalogSpec: BodySpec { .catalog(brand: brand, model: model, compact: bodyStyle == .compact, fixedLens: fixedLensName) }
+    var spec: BodySpec {
+        let base = catalogSpec
+        guard var v = customSpec else { return base }
+        v.open = v.open ?? base.open; v.close = v.close ?? base.close
+        return v
+    }
+    /// 카메라 화면 한 줄 (모르는 카메라는 빈 글자)
+    var specLine: String {
+        if digital || (customSpec == nil && CameraCatalog.match(brand: brand, model: model)?.shutter == nil) { return "" }
+        return spec.line
+    }
 
     /// 장비 목록에서 빼 둔다. 롤에 카메라 이름과 규격을 남기고, 연결은 유지한다.
     func moveToTrash() {
@@ -114,6 +134,8 @@ final class LensItem {
     var apertureOpen: String = ""
     /// 최소개방 f값. 예: "16"
     var apertureClose: String = ""
+    /// 렌즈에 든 셔터 [최고 1/x, 최저 초]. 비어 있으면 카메라 셔터
+    var leafShutter: [Double] = []
     /// 판 날짜와 판 값. 있으면 '판 장비'
     var soldAt: Date?
     var soldPrice: String?
@@ -202,6 +224,10 @@ struct LensOptics {
             }
         }
         if text.localizedCaseInsensitiveContains("zoom") { value.zoom = true }
+        // 이름에 없으면 렌즈 목록의 최소 조리개 (f/22가 아닌 것만 있다)
+        if value.close.isEmpty, let known = LensCatalog.minApertures[name.lowercased().filter { !$0.isWhitespace }] {
+            value.close = BodySpec.trim(known)
+        }
         return value
     }
 

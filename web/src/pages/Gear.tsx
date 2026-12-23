@@ -9,6 +9,7 @@ import { lensSpec as lensBody } from '../core/lensSpecs'
 import { fallbackLensSnapshot, lensSnapshot } from '../core/model3d'
 import { LensModel3D } from '../ui/Viewers'
 import { filterDiameters, filterKinds, groupPrice, lensSpec, parseLens } from '../core/optics'
+import { parseRange, secText } from '../core/exposure'
 import type { FilmFormat, FilmLot, FilmStorage, GearFilter, Lens } from '../core/types'
 import { ShotsField } from './Editors'
 import { FILTER_KIND, expiredSince, formatInfo, kindOf, priceText, priceValue, uid } from '../core/types'
@@ -340,6 +341,9 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
   const [focalMax, setFocalMax] = useState(lens?.focalMax && lens.focalMax !== lens.focalMin ? String(lens.focalMax) : '')
   const [open, setOpen] = useState(lens?.apertureOpen || parsed.open)
   const [close, setClose] = useState(lens?.apertureClose || parsed.close)
+  const [leaf, setLeaf] = useState(!!lens?.shutter)
+  const [fast, setFast] = useState(lens?.shutter ? String(lens.shutter[0]) : '500')
+  const [slow, setSlow] = useState(lens?.shutter ? secText(lens.shutter[1]) : '1')
   const [blob, setBlob] = useState<Blob>()
   const [cleared, setCleared] = useState(false)
   const [date, setDate] = useState(lens?.purchasedAt)
@@ -367,6 +371,7 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
       id: lens?.id ?? uid(), brand: brand.trim(), model: model.trim(), mount: mount.trim(),
       zoom, focalMin: min || undefined, focalMax: max || undefined,
       apertureOpen: open.trim() || undefined, apertureClose: close.trim() || undefined,
+      shutter: leaf ? parseRange(fast, slow) : undefined,
       hasPhoto: cleared ? false : !!(blob || lens?.hasPhoto),
       purchasedAt: date, price: groupPrice(price) || undefined, seller: seller.trim() || undefined, tags,
       createdAt: lens?.createdAt ?? Date.now(),
@@ -408,6 +413,16 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
             <div className="unit-field"><span className="unit-mark">f/</span><input id="ln-open" className="input" inputMode="decimal" value={open} onChange={(e) => setOpen(e.target.value)} /></div></div>
           <div className="field"><label htmlFor="ln-close">최소개방</label>
             <div className="unit-field"><span className="unit-mark">f/</span><input id="ln-close" className="input" inputMode="decimal" value={close} onChange={(e) => setClose(e.target.value)} /></div></div>
+          <label className="toggle">
+            <span>렌즈에 셔터 내장</span>
+            <input type="checkbox" className="switch" checked={leaf} onChange={(e) => setLeaf(e.target.checked)} />
+          </label>
+          {leaf && <>
+            <div className="field"><label htmlFor="ln-fast">가장 빠른 셔터</label>
+              <div className="unit-field"><span className="unit-mark">1/</span><input id="ln-fast" className="input" inputMode="numeric" value={fast} onChange={(e) => setFast(e.target.value.replace(/\D/g, ''))} /></div></div>
+            <div className="field"><label htmlFor="ln-slow">가장 느린 셔터</label>
+              <div className="unit-field"><input id="ln-slow" className="input" placeholder="1 또는 1/15" value={slow} onChange={(e) => setSlow(e.target.value.replace(/[^\d./]/g, ''))} /><span className="unit-mark">초</span></div></div>
+          </>}
         </div>
       </div>
       <PurchaseFields date={date} setDate={setDate} price={price} setPrice={setPrice} seller={seller} setSeller={setSeller} used={used} />

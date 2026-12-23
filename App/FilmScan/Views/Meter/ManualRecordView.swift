@@ -44,13 +44,13 @@ struct ManualRecordView: View {
         let model = MeterModel(gear: g, shots: shots, rollPrewind: rollPrewind ?? false)
         _m = StateObject(wrappedValue: model)
         self.onSave = onSave; self.onClose = onClose
-        var first = Self.baseDial(gear, model: model)
+        var first = Self.baseDial(gear, lens: model.lens)
         // 이어서: 마지막에 찍은 컷의 렌즈·필터·다이얼 값에서 다시 시작
         if let last = shots.max(by: { $0.order < $1.order }) {
             if let id = last.lensId, let l = gear.lenses.first(where: { $0.id == id }) { model.setLens(l) }
             model.filters = last.filters ?? []
             if let iso = last.iso { model.iso = iso }
-            first = DialState(shot: last, like: first, apertures: model.apertures)
+            first = DialState(shot: last, base: Self.baseDial(gear, lens: model.lens), keep: false)
         }
         _dial = State(initialValue: first)
         _frame = State(initialValue: (shots.map(\.pos).max() ?? 0) + 1)
@@ -58,15 +58,22 @@ struct ManualRecordView: View {
     }
 
     /// 다이얼 자리: 이 카메라가 지원하는 것만 (P 모드·셔터 범위·B·노출 보정). 수동 카메라는 1/125 · f/8에서 시작
-    static func baseDial(_ gear: MeterGear, model: MeterModel) -> DialState {
-        let manual = !gear.shutterAuto
-        let fullAuto = gear.shutterAuto && gear.program
-        let stops = DialState.stops(speeds: model.shutters, manual: manual, program: gear.program)
-        let start = manual ? (stops.indices.filter { stops[$0] > 0 }.min { abs(log2(stops[$0] * 125)) < abs(log2(stops[$1] * 125)) } ?? 0) : 0
+    static func baseDial(_ gear: MeterGear, lens: MeterLens) -> DialState {
+        let manual = !gear.shutterAuto, hasA = gear.auto.contains("A")
+        let fullAuto = !manual && gear.program && !hasA
+        let range = lens.leafShutter.count == 2 ? lens.leafShutter : [gear.fastest, gear.slowest]
+        let P = DialState.P, A = DialState.A
+        // P가 있으면 맨 앞, 조리개 우선이 있으면 A, 셔터를 고를 수 있으면 값과 B
+        var stops: [Double] = gear.program ? [P] : []
+        if hasA || (!manual && !gear.program) { stops.append(A) }
+        if manual { stops += MeterMath.shutters(fastest: range[0], slowest: range[1]) + [MeterMath.bulb] }
+        // 셔터 우선이 있을 때만 조리개에도 A
+        let ap = fullAuto ? [A, DialState.flashStop]
+            : (gear.auto.contains("S") ? [A] : []) + MeterMath.apertures(open: lens.open, close: lens.close) + [DialState.flashStop]
         // 노출 보정: 이 카메라에 있는 값만 (XA는 역광 +1.5 하나, 기계식은 없음)
         let comps = gear.comps.map { $0.isEmpty ? [0] : $0 } ?? (fullAuto ? [0] : MeterMath.comps)
-        return DialState(shutterStops: stops, apertures: model.apertures, s: start,
-                         a: fullAuto ? 0 : 1 + MeterMath.nearest(model.apertures, 8), c: comps.firstIndex(of: 0) ?? 0, fullAuto: fullAuto, comps: comps)
+        return DialState(shutterStops: stops, apertureStops: ap, s: manual ? DialState.pick(stops, 1.0 / 125) : 0,
+                         a: DialState.pick(ap, 8), c: comps.firstIndex(of: 0) ?? 0, fullAuto: fullAuto, comps: comps)
     }
 
     var body: some View {
@@ -116,7 +123,7 @@ struct ManualRecordView: View {
         }
         .sheet(item: $editing) { t in
             if let shot = m.shots.first(where: { $0.pos == t.pos }) {
-                ShotDialEditor(shot: shot, like: dial, lenses: m.gear.lenses.isEmpty ? [m.lens] : m.gear.lenses, current: m.lens, iso: m.iso, box: box) { edited in
+                ShotDialEditor(shot: shot, dialFor: { Self.baseDial(m.gear, lens: $0) }, lenses: m.gear.lenses.isEmpty ? [m.lens] : m.gear.lenses, current: m.lens, iso: m.iso, box: box) { edited in
                     m.update(edited); onSave(m.shots, m.prewind); show("\(t.pos)번을 고쳤어요")
                 } onDelete: {
                     m.shots.removeAll { $0.pos == t.pos }; onSave(m.shots, m.prewind); show("\(t.pos)번 기록을 지웠어요")
@@ -192,8 +199,8 @@ struct ManualRecordView: View {
             ForEach(m.gear.lenses) { l in
                 Button {
                     m.setLens(l)
-                    dial.apertures = m.apertures
-                    dial.a = min(dial.a, dial.apertures.count + 1)
+                    // 그 렌즈의 조리개(와 렌즈에 든 셔터)로, 값은 가장 가까운 곳
+                    dial = dial.changed(to: Self.baseDial(m.gear, lens: l))
                     sheet = nil; show("\(l.name)로 바꿨어요 · 다음 컷부터 기록돼요")
                 } label: {
                     HStack {
@@ -309,24 +316,31 @@ struct ManualRecordView: View {
 
 // MARK: 다이얼 상태 (메인 화면과 컷 고치기가 같이 쓴다)
 
-/// 셔터 [P?, A, 값…, B] · 조리개 [A, 값…, ⚡] · 노출 보정 (−2 … +2)
-/// 셔터 자리 값: P = -2, A = 0, B = -1, 그 밖은 초
+/// 이 카메라·렌즈에 실제로 있는 자리만. 셔터 [P?, A?, 값…, B] · 조리개 [A?, 값…, ⚡] · 노출 보정
+/// 자리 값: P = -2, A = 0, B = -1, ⚡ = -3, 그 밖은 초 또는 f값 (웹 core/exposure.ts와 같은 규칙)
 struct DialState {
-    static let P = -2.0, A = 0.0
+    static let P = -2.0, A = 0.0, flashStop = -3.0
     var shutterStops: [Double]
-    var apertures: [Double]
+    var apertureStops: [Double]
     var s: Int
     var a: Int
     var c: Int
     /// 완전 자동 카메라 (셔터·조리개·보정을 직접 못 정함): 조리개 다이얼은 자동/⚡만
     var fullAuto = false
+    /// 이 카메라에서 고를 수 있는 노출 보정 값
+    var comps: [Double] = MeterMath.comps
     /// ⚡에서 빠져나올 때 돌아갈 조리개 자리
     var lastAperture: Int = 0
 
-    /// 이 카메라의 셔터 자리: P 모드가 있으면 맨 앞 P, 셔터를 고를 수 있으면 A · 값 · B, 조리개 우선 자동은 A만, 완전 자동은 P만
-    static func stops(speeds: [Double], manual: Bool, program: Bool) -> [Double] {
-        if !manual { return program ? [P] : [A] }
-        return (program ? [P] : []) + [A] + speeds + [MeterMath.bulb]
+    init(shutterStops: [Double], apertureStops: [Double], s: Int, a: Int, c: Int, fullAuto: Bool, comps: [Double]) {
+        self.shutterStops = shutterStops; self.apertureStops = apertureStops; self.s = s; self.a = a; self.c = c
+        self.fullAuto = fullAuto; self.comps = comps; lastAperture = a
+    }
+
+    /// 값이 있는 자리 중 가장 가까운 곳
+    static func pick(_ list: [Double], _ v: Double) -> Int {
+        let at = list.indices.filter { list[$0] > 0 }
+        return at.isEmpty ? 0 : at[MeterMath.nearest(at.map { list[$0] }, v)]
     }
 
     var shutterLabels: [String] { shutterStops.map { $0 == Self.P ? "P" : $0 == Self.A ? "A" : MeterMath.lcdS($0) } }
@@ -335,19 +349,21 @@ struct DialState {
     /// 조작해도 의미 없는 다이얼은 흐리게 막는다
     var shutterEnabled: Bool { shutterStops.count > 1 }
     var apertureEnabled: Bool { !program }
-    /// 이 카메라에서 고를 수 있는 노출 보정 값
-    var comps: [Double] = MeterMath.comps
     var compEnabled: Bool { comps.count > 1 }
 
-    var apertureLabels: [String] { fullAuto ? ["A", "⚡"] : ["A"] + apertures.map(MeterMath.trim) + ["⚡"] }
-    var flashIndex: Int { fullAuto ? 1 : apertures.count + 1 }
+    var apertureLabels: [String] { apertureStops.map { $0 == Self.A ? "A" : $0 == Self.flashStop ? "⚡" : MeterMath.trim($0) } }
+    var apertureAccent: Set<Int> { Set(apertureStops.indices.filter { apertureStops[$0] <= 0 }) }
+    var flashIndex: Int { apertureStops.count - 1 }
     var flash: Bool { a == flashIndex }
     var shutter: Double? {
         guard shutterStops.indices.contains(s) else { return nil }
         let v = shutterStops[s]
         return v == Self.P || v == Self.A ? nil : v
     }
-    var aperture: Double? { program || fullAuto || a == 0 || flash || a > apertures.count ? nil : apertures[a - 1] }
+    var aperture: Double? {
+        guard !program, apertureStops.indices.contains(a), apertureStops[a] > 0 else { return nil }
+        return apertureStops[a]
+    }
     var comp: Double { compEnabled && comps.indices.contains(c) ? comps[c] : 0 }
     var mode: String { program ? "P" : aperture != nil && shutter != nil ? "M" : aperture != nil ? "A" : shutter != nil ? "S" : "P" }
 
@@ -355,24 +371,53 @@ struct DialState {
         if flash { a = lastAperture } else { lastAperture = a; a = flashIndex }
     }
 
-    init(shutterStops: [Double], apertures: [Double], s: Int, a: Int, c: Int, fullAuto: Bool, comps: [Double] = MeterMath.comps) {
-        self.shutterStops = shutterStops; self.apertures = apertures; self.s = s; self.a = a; self.c = c; self.fullAuto = fullAuto; self.comps = comps
+    /// 자동으로 남은 예전 기록을 열 때만: 이 카메라에 없는 A 자리를 붙여 값이 몰래 바뀌지 않게
+    private mutating func addShutterA() {
+        guard !shutterStops.contains(Self.A) else { return }
+        let at = shutterStops.first == Self.P ? 1 : 0
+        shutterStops.insert(Self.A, at: at)
+        if s >= at { s += 1 }
+    }
+    private mutating func addApertureA() {
+        guard !apertureStops.contains(Self.A) else { return }
+        apertureStops.insert(Self.A, at: 0)
+        a += 1; lastAperture += 1
     }
 
-    /// 기록된 컷 값으로 다이얼을 맞춘다 (컷 고치기). 카메라 자리(셔터·자동 여부)는 like에서, 조리개는 그 컷 렌즈에서
-    init(shot: MeterShot, like t: DialState, apertures: [Double]) {
-        shutterStops = t.shutterStops; self.apertures = apertures; fullAuto = t.fullAuto; comps = t.comps
-        let stops = t.shutterStops
-        let speeds = stops.indices.filter { stops[$0] > 0 }
-        if let v = shot.shutter, v < 0, let b = stops.firstIndex(of: MeterMath.bulb) { s = b }
-        else if let v = shot.shutter, v > 0, !speeds.isEmpty { s = speeds[MeterMath.nearest(speeds.map { stops[$0] }, v)] }
-        else if shot.mode == "P", let p = stops.firstIndex(of: Self.P) { s = p }
-        else { s = stops.firstIndex(of: Self.A) ?? 0 }
-        let ap = fullAuto ? 0 : shot.aperture.map { 1 + MeterMath.nearest(apertures, $0) } ?? 0
-        a = shot.flash ? (fullAuto ? 1 : apertures.count + 1) : ap
-        let cs = t.comps
-        c = cs.indices.min { abs(cs[$0] - shot.comp) < abs(cs[$1] - shot.comp) } ?? 0
-        lastAperture = ap
+    /// 기록된 컷 값으로 맞춘다. keep = 저장된 컷을 고칠 때 (자동으로 남긴 값은 자동 그대로 보인다)
+    init(shot: MeterShot, base: DialState, keep: Bool) {
+        self = base
+        if let v = shot.shutter {
+            if v < 0 { s = shutterStops.firstIndex(of: MeterMath.bulb) ?? s } else { s = Self.pick(shutterStops, v) }
+        } else if shot.mode == "P", let p = shutterStops.firstIndex(of: Self.P) { s = p }
+        else {
+            if keep { addShutterA() }
+            s = shutterStops.firstIndex(of: Self.A) ?? s
+        }
+        if let v = shot.aperture {
+            if !fullAuto { a = Self.pick(apertureStops, v) }
+        } else {
+            if keep, !shot.flash, !program { addApertureA() }
+            a = apertureStops.firstIndex(of: Self.A) ?? a
+        }
+        c = comps.indices.min { abs(comps[$0] - shot.comp) < abs(comps[$1] - shot.comp) } ?? 0
+        lastAperture = a
+        if shot.flash { a = flashIndex }
+    }
+
+    /// 렌즈를 바꾸면 그 렌즈의 다이얼로. 값은 가장 가까운 곳
+    func changed(to base: DialState) -> DialState {
+        var next = base
+        let sv = shutterStops[s], av = apertureStops[a], last = apertureStops[lastAperture]
+        if sv == Self.A { next.addShutterA() }
+        if av == Self.A { next.addApertureA() }
+        func at(_ list: [Double], _ v: Double, _ other: Int) -> Int { v > 0 ? Self.pick(list, v) : list.firstIndex(of: v) ?? other }
+        let start = next.a
+        next.s = at(next.shutterStops, sv, next.s)
+        next.a = at(next.apertureStops, av, start)
+        next.lastAperture = last == Self.flashStop ? start : at(next.apertureStops, last, start)
+        next.c = c
+        return next
     }
 }
 
@@ -397,7 +442,7 @@ struct RecordDials: View {
             CompDial(index: $dial.c, comps: dial.comps, iso: iso, disabled: !dial.compEnabled) { onLocked("이 카메라는 노출 보정이 없어요") }
             TopDial(title: "조리개", labels: dial.apertureLabels, index: $dial.a, size: 132,
                     big: dial.flash ? "플래시" : dial.program ? "P 자동" : dial.aperture.map(MeterMath.fmtA) ?? "자동",
-                    accent: [0, dial.flashIndex], snaps: [0, dial.flashIndex], bigSize: 24,
+                    accent: dial.apertureAccent, snaps: dial.apertureAccent, bigSize: 24,
                     disabled: !dial.apertureEnabled,
                     onDisabledTap: { onLocked("P 모드에서는 조리개도 카메라가 정해요") })
                 .padding(.top, 56)
@@ -663,18 +708,20 @@ struct ShotDialEditor: View {
     @State private var askDelete = false
     @State private var toast: String?
     let lenses: [MeterLens]
+    /// 렌즈마다 이 카메라의 다이얼
+    let dialFor: (MeterLens) -> DialState
     @State private var lens: MeterLens
     @State private var iso: Double = 400
     @State private var isoSheet = false
     var box: Double = 400
 
-    init(shot: MeterShot, like: DialState, lenses: [MeterLens], current: MeterLens, iso: Double, box: Double, onSave: @escaping (MeterShot) -> Void, onDelete: @escaping () -> Void) {
-        self.shot = shot; self.onSave = onSave; self.onDelete = onDelete; self.lenses = lenses; self.box = box
+    init(shot: MeterShot, fresh: Bool = false, dialFor: @escaping (MeterLens) -> DialState, lenses: [MeterLens], current: MeterLens, iso: Double, box: Double, onSave: @escaping (MeterShot) -> Void, onDelete: @escaping () -> Void) {
+        self.shot = shot; self.onSave = onSave; self.onDelete = onDelete; self.lenses = lenses; self.box = box; self.dialFor = dialFor
         _iso = State(initialValue: shot.iso ?? box)
         // 그 컷에 끼웠던 렌즈 (모르면 지금 렌즈)
         let l = lenses.first { $0.id == shot.lensId } ?? current
         _lens = State(initialValue: l)
-        _dial = State(initialValue: DialState(shot: shot, like: like, apertures: MeterMath.apertures(open: l.open, close: l.close)))
+        _dial = State(initialValue: DialState(shot: shot, base: dialFor(l), keep: !fresh))
         _filters = State(initialValue: shot.filters ?? [])
         _placeName = State(initialValue: shot.place ?? "")
         _point = State(initialValue: shot.lat.flatMap { la in shot.lon.map { GeoPoint(latitude: la, longitude: $0) } })
@@ -770,12 +817,9 @@ struct ShotDialEditor: View {
                         VStack(spacing: 8) {
                             ForEach(lenses) { l in
                                 Button {
-                                    // 렌즈를 바꾸면 그 렌즈 조리개로 (값은 가장 가까운 곳)
-                                    let keep = dial.aperture
+                                    // 렌즈를 바꾸면 그 렌즈 다이얼로 (값은 가장 가까운 곳)
                                     lens = l
-                                    dial.apertures = MeterMath.apertures(open: l.open, close: l.close)
-                                    if !dial.flash { dial.a = keep.map { 1 + MeterMath.nearest(dial.apertures, $0) } ?? 0 }
-                                    else { dial.a = dial.apertures.count + 1 }
+                                    dial = dial.changed(to: dialFor(l))
                                     lensSheet = false
                                 } label: {
                                     HStack {
@@ -837,7 +881,7 @@ struct RollShotDialEditor: View {
         let model = MeterModel(gear: gear, shots: roll.meterShots, rollPrewind: roll.meterPrewind ?? false)
         return Group {
             if let shot {
-                ShotDialEditor(shot: shot, like: ManualRecordView.baseDial(gear, model: model),
+                ShotDialEditor(shot: shot, fresh: !roll.meterShots.contains { $0.pos == pos }, dialFor: { ManualRecordView.baseDial(gear, lens: $0) },
                                lenses: gear.lenses.isEmpty ? [model.lens] : gear.lenses, current: model.lens, iso: model.iso, box: box) { edited in
                     var e = edited
                     e.edited = true

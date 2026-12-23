@@ -9,6 +9,7 @@ import { formatInfo, styleName, uid } from '../core/types'
 import { getPref, setPref } from '../store'
 import { groupSections, styleKey } from '../core/gearGroup'
 import { brandsMatching, catalog, catalogMatch, catalogName, inferStyle, kindText, modelsMatching, type CatalogCamera } from '../core/cameras'
+import { catalogSpec, specForm, specFromForm, type SpecForm } from '../core/exposure'
 import { profileFor } from '../core/profiles'
 import { Model3D } from '../Model3D'
 import { b64ToBytes, bytesToB64, cameraPhotoBytes, deleteCameraPhoto, readBytes, saveCameraPhoto } from '../files'
@@ -109,6 +110,11 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
   const autoStyle = inferStyle(brand, model, format, interchangeable)
   const style = manualStyle ?? autoStyle
   const known = catalogMatch(brand, model)
+  // 노출 사양: 손대지 않으면 카메라 목록 값을 그대로 따른다
+  const base = catalogSpec({ brand, model, style, fixedLens: interchangeable ? undefined : fixedLens.trim() })
+  const [specEdit, setSpecEdit] = useState<SpecForm | undefined>(camera?.spec ? specForm({ ...base, ...camera.spec }) : undefined)
+  const spec = specEdit ?? specForm(base)
+  const editSpec = (patch: Partial<SpecForm>) => setSpecEdit({ ...spec, ...patch })
   const profile = useMemo(() => profileFor(brand, model, style), [brand, model, style])
 
   const apply = (k: CatalogCamera) => {
@@ -118,6 +124,7 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
     setInterchangeable(!!k.mount)
     setMount(k.mount ?? '')
     setFixedLens(k.lens ?? '')
+    if (k !== known) setSpecEdit(undefined)
     if (k.battery) setBattery(k.battery)
     setManualStyle(undefined)
     setFocus(null)
@@ -187,6 +194,7 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
       lensesChosen: camera?.lensesChosen,
       lensIds: camera?.lensIds,
       digital: digital || undefined,
+      spec: specEdit ? specFromForm(specEdit, base) : undefined,
       soldAt, soldPrice: soldAt !== undefined ? groupPrice(soldPrice) || undefined : undefined,
     }
     rememberSeller(seller)
@@ -281,6 +289,20 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
             : <Field label="렌즈" value={fixedLens} onChangeText={setFixedLens} />}
         </Group>
       </Section>
+
+      {!digital ? <Section title="셔터 · 노출" foot="상세 기록 다이얼에 이 값만 나와요.">
+        <Group>
+          <Toggle label="셔터속도 직접 맞추기" value={spec.manual} onChange={(manual) => editSpec({ manual })} />
+          {spec.manual ? <Field label="가장 빠른 셔터" prefix="1/" value={spec.fast} onChangeText={(v) => editSpec({ fast: v.replace(/\D/g, '') })} placeholder="1000" keyboardType="number-pad" /> : null}
+          {spec.manual ? <Field label="가장 느린 셔터" suffix="초" value={spec.slow} onChangeText={(v) => editSpec({ slow: v.replace(/[^\d./]/g, '') })} placeholder="1 또는 1/15" /> : null}
+          <Toggle label="조리개 우선 (A)" value={spec.a} onChange={(a) => editSpec({ a })} />
+          {spec.manual ? <Toggle label="셔터 우선 (S)" value={spec.s} onChange={(s) => editSpec({ s })} /> : null}
+          <Toggle label="프로그램 (P)" value={spec.p} onChange={(p) => editSpec({ p })} />
+          {!interchangeable && fixedLens.trim() ? <Field label="최대개방" prefix="f/" value={spec.open} onChangeText={(open) => editSpec({ open })} keyboardType="decimal-pad" /> : null}
+          {!interchangeable && fixedLens.trim() ? <Field label="최소개방" prefix="f/" value={spec.close} onChangeText={(close) => editSpec({ close })} keyboardType="decimal-pad" /> : null}
+          {specEdit ? <Row onPress={() => setSpecEdit(undefined)}><Text style={{ color: c.safelight }}>{known ? '목록 값으로' : '기본값으로'}</Text></Row> : null}
+        </Group>
+      </Section> : null}
 
       <Section title="배터리" foot="교체한 지 1년이 지나면 내 장비에서 알려 드려요.">
         <Group>

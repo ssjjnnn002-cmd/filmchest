@@ -4,25 +4,21 @@ import SwiftData
 import FilmScanCore
 
 extension MeterLens {
-    /// 장비 탭 렌즈 → 노출계 렌즈 (화각이 비어 있으면 50mm, 조리개가 비어 있으면 f/1.4–22)
+    /// 장비 탭 렌즈 → 노출계 렌즈 (비어 있으면 이름에서 읽고, 그래도 없으면 50mm · f/1.4–22)
     init(_ l: LensItem) {
-        let lo = l.focalMin > 0 ? l.focalMin : 50
+        let parsed = LensOptics.parse(l.model)
+        let lo = l.focalMin > 0 ? l.focalMin : parsed.focalMin > 0 ? parsed.focalMin : 50
         let hi = l.zoomLens && l.focalMax > lo ? l.focalMax : lo
         self.init(id: l.id.uuidString, name: l.displayName, min: lo, max: hi,
-                  open: Self.firstNumber(l.apertureOpen) ?? 1.4, close: Self.firstNumber(l.apertureClose) ?? 22)
+                  open: BodySpec.number(l.apertureOpen) ?? BodySpec.number(parsed.open) ?? 1.4,
+                  close: BodySpec.number(l.apertureClose) ?? BodySpec.number(parsed.close) ?? 22)
+        if l.leafShutter.count == 2 { leafShutter = l.leafShutter }
     }
 
-    /// 렌즈 고정형 카메라: 이름(예: "Zuiko 42mm f/2.8")에서 화각·조리개를 읽는다
-    static func fixed(name: String) -> MeterLens {
+    /// 렌즈 고정형 카메라: 이름(예: "Zuiko 42mm f/2.8")과 카메라 사양에서
+    static func fixed(name: String, spec: BodySpec?) -> MeterLens {
         let mm = name.range(of: #"(\d+)\s*mm"#, options: .regularExpression).flatMap { Int(name[$0].filter(\.isNumber)) } ?? 35
-        let f = name.range(of: #"[fF]\s*/?\s*(\d+(\.\d+)?)"#, options: .regularExpression)
-            .flatMap { firstNumber(String(name[$0])) } ?? 2.8
-        return MeterLens(id: "fixed", name: name, min: mm, max: mm, open: f, close: 22, fixed: true)
-    }
-
-    static func firstNumber(_ s: String) -> Double? {
-        guard let r = s.range(of: #"\d+(\.\d+)?"#, options: .regularExpression) else { return nil }
-        return Double(s[r])
+        return MeterLens(id: "fixed", name: name, min: mm, max: mm, open: spec?.open ?? 2.8, close: spec?.close ?? 22, fixed: true)
     }
 }
 
@@ -31,7 +27,7 @@ extension MeterGear {
     static func from(roll: RollItem, lenses: [LensItem]) -> MeterGear {
         let camera = roll.camera
         let lens: MeterLens = {
-            if let fixed = camera?.fixedLensName, !fixed.isEmpty { return .fixed(name: fixed) }
+            if let fixed = camera?.fixedLensName, !fixed.isEmpty { return .fixed(name: fixed, spec: camera?.spec) }
             let frame = (roll.meterShots.map(\.pos).max() ?? 0) + 1   // 건너뛴 컷이 있어도 다음 컷 번호로
             if let id = roll.lensID(at: frame), let l = lenses.first(where: { $0.id == id }) { return MeterLens(l) }
             if let l = roll.lens { return MeterLens(l) }
@@ -40,17 +36,11 @@ extension MeterGear {
         let mount = camera?.mount ?? roll.lens?.mount
         let swappable = lens.fixed ? [] : lenses.filter { !$0.mount.isEmpty && $0.mount == mount }.map(MeterLens.init)
         var gear = MeterGear(cameraName: roll.cameraName, lens: lens, lenses: swappable, film: roll.film, prewind: camera?.prewind)
-        // 셔터 범위: 카메라 목록(catalog/shutters.mjs)에서. 모르면 똑딱이는 자동, 그 밖은 1/1000–1초
+        // 셔터 범위·자동 노출: 카메라 사양 (직접 고친 값 → 목록 → 기본값)
         let known = camera.flatMap { CameraCatalog.match(brand: $0.brand, model: $0.model) }
-        if let range = known?.shutter {
-            if range.count == 2 { gear.fastest = range[0]; gear.slowest = range[1] } else { gear.shutterAuto = true }
-            gear.program = known?.program ?? false
-        } else if camera?.bodyStyle == .compact {
-            // 모르는 똑딱이는 완전 자동으로
-            gear.shutterAuto = true; gear.program = true
-        } else {
-            gear.fastest = 1000; gear.slowest = 1
-        }
+        let spec = camera?.spec ?? .catalog(brand: "", model: "", compact: false, fixedLens: nil)
+        if spec.manual { gear.fastest = spec.shutter[0]; gear.slowest = spec.shutter[1] } else { gear.shutterAuto = true }
+        gear.program = spec.program; gear.auto = spec.auto
         gear.comps = known?.comp
         gear.iso = roll.shotISO.map(Double.init)
         return gear

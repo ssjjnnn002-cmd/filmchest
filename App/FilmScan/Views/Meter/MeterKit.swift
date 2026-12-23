@@ -14,6 +14,8 @@ struct MeterLens: Hashable, Identifiable {
     var close: Double
     /// 렌즈 고정형 카메라 (바꿀 수 없음)
     var fixed = false
+    /// 렌즈에 든 셔터 [최고 1/x, 최저 초]. 비어 있으면 카메라 셔터
+    var leafShutter: [Double] = []
     var isZoom: Bool { max > min }
     var rangeText: String { isZoom ? "\(min)–\(max)mm" : "\(min)mm" }
 
@@ -42,6 +44,8 @@ struct MeterGear {
     var shutterAuto = false
     /// P(프로그램) 모드가 있음 (셔터 자동이면서 P면 완전 자동 카메라)
     var program = false
+    /// 자동 노출: "A" 조리개 우선(셔터 다이얼에 A), "S" 셔터 우선(조리개 다이얼에 A)
+    var auto = "AS"
     /// 고를 수 있는 노출 보정 값 (catalog/comps.mjs). nil = 기본 (완전 자동은 없음, 그 밖은 ±2 ⅓ 단계)
     var comps: [Double]?
     var lens: MeterLens = .generic
@@ -72,10 +76,12 @@ enum MeterMath {
     /// B(벌브) 자리 (값이 0보다 작으면 벌브)
     static let bulb = -1.0
 
-    /// 렌즈 최대 개방값(3.5 같은)도 넣는다
+    /// 3.5·29처럼 표준 단계가 아닌 양 끝 값도 넣는다
     static func apertures(open: Double, close: Double) -> [Double] {
-        var list = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].filter { $0 >= open - 0.01 && $0 <= close + 0.01 }
+        let end = close >= open ? close : 22
+        var list = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22, 32, 45, 64, 90].filter { $0 >= open - 0.01 && $0 <= end + 0.01 }
         if list.isEmpty || list[0] - open > 0.05 { list.insert((open * 10).rounded() / 10, at: 0) }
+        if end / list[list.count - 1] > 1.05 { list.append((end * 10).rounded() / 10) }
         return list
     }
 

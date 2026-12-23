@@ -2,23 +2,10 @@ import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import { framesPerRoll, lensIdAt, type Lens, type MeterShot, type Roll } from '../core/types'
+import { framesPerRoll, lensIdAt, type MeterShot, type Roll } from '../core/types'
+import { dialLens, fixedDialLens } from '../core/exposure'
 import { filmDisplayName } from '../core/films'
 import { cameraName, rollCameraFormat, rollFilm } from '../ui/common'
-
-/** 장비 탭 렌즈 → 노출계 렌즈 (아이폰 MeterLens(LensItem)와 같은 규칙: 화각이 비면 50mm, 조리개가 비면 f/1.4–22) */
-const num = (s?: string) => { const m = s?.match(/\d+(\.\d+)?/); return m ? +m[0] : undefined }
-export function meterLens(l: Lens) {
-  const min = l.focalMin && l.focalMin > 0 ? l.focalMin : 50
-  const max = l.zoom && l.focalMax && l.focalMax > min ? l.focalMax : min
-  return { id: l.id, name: `${l.brand} ${l.model}`.trim(), min, max, open: num(l.apertureOpen) ?? 1.4, close: num(l.apertureClose) ?? 22 }
-}
-/** 렌즈 고정형: 이름(예: "Zuiko 42mm f/2.8")에서 화각·조리개를 읽는다 */
-export function fixedLens(name: string) {
-  const mm = +(name.match(/(\d+)\s*mm/)?.[1] ?? 35)
-  const f = num(name.match(/[fF]\s*\/?\s*\d+(\.\d+)?/)?.[0]) ?? 2.8
-  return { id: 'fixed', name, min: mm, max: mm, open: f, close: 22, fixed: true }
-}
 
 /** 노출계: public/meter.html (원본 prototypes/meter/index.html)을 띄운다.
  *  roll이 있으면 상세 기록(기록을 롤에 저장), 없으면 노출계만 */
@@ -41,9 +28,9 @@ export function Meter({ roll, onClose, onEnd }: { roll?: Roll; onClose: () => vo
     const fixedName = camera?.fixedLens ?? roll.cameraFixedLens
     const nextFrame = (roll.meterShots?.length ?? 0) + 1
     const cur = all.find((l) => l.id === (lensIdAt(roll, nextFrame) ?? roll.lensId))
-    const lens = fixedName ? fixedLens(fixedName) : cur ? meterLens(cur) : null
+    const lens = fixedName ? fixedDialLens(fixedName, camera) : cur ? dialLens(cur) : null
     const mount = camera?.mount ?? cur?.mount
-    const swappable = fixedName ? [] : all.filter((l) => l.mount && l.mount === mount).map(meterLens)
+    const swappable = fixedName ? [] : all.filter((l) => l.mount && l.mount === mount).map(dialLens)
     const init = {
       camera: { id: roll.cameraId ?? roll.id, name: cameraName(camera, roll), lens: lens ?? undefined },
       lenses: swappable,

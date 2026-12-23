@@ -11,6 +11,7 @@ import type { CustomFilmRow } from '../core/films'
 import { allFilms, filmById, filmDisplayName, popularFilms } from '../core/films'
 import { lensesFor } from '../core/lenses'
 import { filmFits, filterDiameters, filterKinds, groupPrice, lensSpec, parseLens } from '../core/optics'
+import { parseRange, secText } from '../core/exposure'
 import type { FilmFormat, FilmLot, FilmStorage, GearFilter, Lens } from '../core/types'
 import { ShotsField } from './Editors'
 import { FILTER_KIND, expiredSince, formatInfo, kindOf, priceText, priceValue, uid } from '../core/types'
@@ -303,6 +304,9 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
   const [focalMax, setFocalMax] = useState(lens?.focalMax && lens.focalMax !== lens.focalMin ? String(lens.focalMax) : '')
   const [open, setOpen] = useState(lens?.apertureOpen || parsed.open)
   const [close, setClose] = useState(lens?.apertureClose || parsed.close)
+  const [leaf, setLeaf] = useState(!!lens?.shutter)
+  const [fast, setFast] = useState(lens?.shutter ? String(lens.shutter[0]) : '500')
+  const [slow, setSlow] = useState(lens?.shutter ? secText(lens.shutter[1]) : '1')
   const [uri, setUri] = useState<string>()
   const [cleared, setCleared] = useState(false)
   const [date, setDate] = useState(lens?.purchasedAt)
@@ -329,6 +333,7 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
       id: lens?.id ?? uid(), brand: brand.trim(), model: model.trim(), mount: mount.trim(),
       zoom, focalMin: min || undefined, focalMax: max || undefined,
       apertureOpen: open.trim() || undefined, apertureClose: close.trim() || undefined,
+      shutter: leaf ? parseRange(fast, slow) : undefined,
       hasPhoto: cleared ? false : !!(uri || lens?.hasPhoto),
       purchasedAt: date, price: groupPrice(price) || undefined, seller: seller.trim() || undefined, tags,
       createdAt: lens?.createdAt ?? Date.now(),
@@ -356,10 +361,13 @@ function LensEdit({ lens, onClose }: { lens?: Lens; onClose: () => void }) {
       <Section title="사양">
         <Group>
           <Segmented value={zoom ? 'zoom' : 'prime'} options={[['prime', '단렌즈'], ['zoom', '줌렌즈']]} onChange={(v) => setZoom(v === 'zoom')} />
-          <Field label={zoom ? '짧은 화각 (mm)' : '화각 (mm)'} value={focalMin} onChangeText={(v) => setFocalMin(v.replace(/\D/g, ''))} keyboardType="number-pad" />
-          {zoom && <Field label="긴 화각 (mm)" value={focalMax} onChangeText={(v) => setFocalMax(v.replace(/\D/g, ''))} keyboardType="number-pad" />}
-          <Field label="최대개방" value={open} onChangeText={setOpen} keyboardType="decimal-pad" />
-          <Field label="최소개방" value={close} onChangeText={setClose} keyboardType="decimal-pad" />
+          <Field label={zoom ? '짧은 화각' : '화각'} suffix="mm" value={focalMin} onChangeText={(v) => setFocalMin(v.replace(/\D/g, ''))} keyboardType="number-pad" />
+          {zoom && <Field label="긴 화각" suffix="mm" value={focalMax} onChangeText={(v) => setFocalMax(v.replace(/\D/g, ''))} keyboardType="number-pad" />}
+          <Field label="최대개방" prefix="f/" value={open} onChangeText={setOpen} keyboardType="decimal-pad" />
+          <Field label="최소개방" prefix="f/" value={close} onChangeText={setClose} keyboardType="decimal-pad" />
+          <Toggle label="렌즈에 셔터 내장" value={leaf} onChange={setLeaf} />
+          {leaf ? <Field label="가장 빠른 셔터" prefix="1/" value={fast} onChangeText={(v) => setFast(v.replace(/\D/g, ''))} keyboardType="number-pad" /> : null}
+          {leaf ? <Field label="가장 느린 셔터" suffix="초" value={slow} onChangeText={(v) => setSlow(v.replace(/[^\d./]/g, ''))} placeholder="1 또는 1/15" /> : null}
         </Group>
       </Section>
       <PurchaseFields date={date} setDate={setDate} price={price} setPrice={setPrice} seller={seller} setSeller={setSeller} used={used} />

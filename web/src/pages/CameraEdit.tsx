@@ -8,6 +8,7 @@ import { cameraPhotoBlob, deleteCameraPhoto, saveCameraPhoto } from '../photoSto
 import type { BodyStyle, Camera, FilmFormat } from '../core/types'
 import { formatInfo, styleName, uid } from '../core/types'
 import { brandsMatching, catalog, catalogMatch, catalogName, inferStyle, kindText, modelsMatching, type CatalogCamera } from '../core/cameras'
+import { catalogSpec, specForm, specFromForm, type SpecForm } from '../core/exposure'
 import { profileFor } from '../core/profiles'
 import { Model3D } from '../ui/Viewers'
 import { Sheet, useObjectURL } from '../ui/common'
@@ -109,6 +110,11 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
   const autoStyle = inferStyle(brand, model, format, interchangeable)
   const style = manualStyle ?? autoStyle
   const known = catalogMatch(brand, model)
+  // 노출 사양: 손대지 않으면 카메라 목록 값을 그대로 따른다
+  const base = catalogSpec({ brand, model, style, fixedLens: interchangeable ? undefined : fixedLens.trim() })
+  const [specEdit, setSpecEdit] = useState<SpecForm | undefined>(camera?.spec ? specForm({ ...base, ...camera.spec }) : undefined)
+  const spec = specEdit ?? specForm(base)
+  const editSpec = (patch: Partial<SpecForm>) => setSpecEdit({ ...spec, ...patch })
   const profile = useMemo(() => profileFor(brand, model, style), [brand, model, style])
 
   const apply = (c: CatalogCamera) => {
@@ -118,6 +124,7 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
     setInterchangeable(!!c.mount)
     setMount(c.mount ?? '')
     setFixedLens(c.lens ?? '')
+    if (c !== known) setSpecEdit(undefined)
     if (c.battery) setBattery(c.battery)
     setManualStyle(undefined)
     setFocus(null)
@@ -173,6 +180,7 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
       lensesChosen: camera?.lensesChosen,
       lensIds: camera?.lensIds,
       digital: digital || undefined,
+      spec: specEdit ? specFromForm(specEdit, base) : undefined,
       soldAt, soldPrice: soldAt !== undefined ? groupPrice(soldPrice) || undefined : undefined,
     }
     rememberSeller(seller)
@@ -299,6 +307,42 @@ export function CameraEdit({ camera, onClose }: { camera?: Camera; onClose: () =
           </div>
         </div>
       </div>
+
+      {!digital && <div className="section">
+        <h2>셔터 · 노출</h2>
+        <div className="group">
+          <label className="toggle">
+            <span>셔터속도 직접 맞추기</span>
+            <input type="checkbox" className="switch" checked={spec.manual} onChange={(e) => editSpec({ manual: e.target.checked })} />
+          </label>
+          {spec.manual && <>
+            <div className="field"><label htmlFor="cam-fast">가장 빠른 셔터</label>
+              <div className="unit-field"><span className="unit-mark">1/</span><input id="cam-fast" className="input" inputMode="numeric" placeholder="1000" value={spec.fast} onChange={(e) => editSpec({ fast: e.target.value.replace(/\D/g, '') })} /></div></div>
+            <div className="field"><label htmlFor="cam-slow">가장 느린 셔터</label>
+              <div className="unit-field"><input id="cam-slow" className="input" placeholder="1 또는 1/15" value={spec.slow} onChange={(e) => editSpec({ slow: e.target.value.replace(/[^\d./]/g, '') })} /><span className="unit-mark">초</span></div></div>
+          </>}
+          <label className="toggle">
+            <span>조리개 우선 (A)</span>
+            <input type="checkbox" className="switch" checked={spec.a} onChange={(e) => editSpec({ a: e.target.checked })} />
+          </label>
+          {spec.manual && <label className="toggle">
+            <span>셔터 우선 (S)</span>
+            <input type="checkbox" className="switch" checked={spec.s} onChange={(e) => editSpec({ s: e.target.checked })} />
+          </label>}
+          <label className="toggle">
+            <span>프로그램 (P)</span>
+            <input type="checkbox" className="switch" checked={spec.p} onChange={(e) => editSpec({ p: e.target.checked })} />
+          </label>
+          {!interchangeable && fixedLens.trim() && <>
+            <div className="field"><label htmlFor="cam-open">최대개방</label>
+              <div className="unit-field"><span className="unit-mark">f/</span><input id="cam-open" className="input" inputMode="decimal" value={spec.open} onChange={(e) => editSpec({ open: e.target.value })} /></div></div>
+            <div className="field"><label htmlFor="cam-close">최소개방</label>
+              <div className="unit-field"><span className="unit-mark">f/</span><input id="cam-close" className="input" inputMode="decimal" value={spec.close} onChange={(e) => editSpec({ close: e.target.value })} /></div></div>
+          </>}
+          {specEdit && <button type="button" className="row accent" onClick={() => setSpecEdit(undefined)}>{known ? '목록 값으로' : '기본값으로'}</button>}
+        </div>
+        <p className="footnote">상세 기록 다이얼에 이 값만 나와요.</p>
+      </div>}
 
       <div className="section">
         <h2>배터리</h2>

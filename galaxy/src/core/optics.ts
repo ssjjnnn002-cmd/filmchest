@@ -1,4 +1,6 @@
 // 자동 복사: web/src/core/optics.ts (node scripts/sync-galaxy-core.mjs). 여기서 고치지 말 것.
+import { lensCloseData } from './lensData'
+
 /** 렌즈 이름에서 화각과 최대개방을 읽는다. */
 export interface ParsedLens {
   zoom: boolean
@@ -34,6 +36,9 @@ export function parseLens(name: string): ParsedLens {
     else value.open = aperture[1]
   }
   if (/zoom/i.test(text)) value.zoom = true
+  // 이름에 없으면 렌즈 목록의 최소 조리개 (f/22가 아닌 것만 있다)
+  const known = lensCloseData[name.toLowerCase().replace(/\s+/g, '')]
+  if (!value.close && known) value.close = String(known)
   return value
 }
 

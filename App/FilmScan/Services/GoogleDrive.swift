@@ -359,7 +359,7 @@ enum WebFormat {
                 "batteryAt": ms(c.batteryReplacedAt), "prewind": c.prewind, "purchasedAt": ms(c.purchasedAt), "price": c.price,
                 "seller": c.seller, "createdAt": ms(c.createdAt), "sortOrder": c.sortOrder, "lensesChosen": c.lensesChosen,
                 "lensIds": c.linkedLensIDs.map(id), "deletedAt": ms(c.deletedAt), "updatedAt": ms(c.updatedAt),
-                "digital": c.digital ? true : nil, "soldAt": ms(c.soldAt), "soldPrice": c.soldPrice,
+                "digital": c.digital ? true : nil, "spec": c.customSpec?.webObject, "soldAt": ms(c.soldAt), "soldPrice": c.soldPrice,
             ])
         }
         let lenses: [[String: Any]] = all(LensItem.self).map { l in
@@ -368,7 +368,7 @@ enum WebFormat {
                 "id": id(l.id), "brand": l.brand, "model": l.model, "mount": l.mount, "zoom": l.zoomLens, "focalMin": l.focalMin,
                 "focalMax": l.focalMax, "apertureOpen": l.apertureOpen, "apertureClose": l.apertureClose, "hasPhoto": l.photo != nil,
                 "purchasedAt": ms(l.purchasedAt), "price": l.price, "seller": l.seller, "tags": l.tags, "createdAt": ms(l.createdAt), "updatedAt": ms(l.updatedAt),
-                "soldAt": ms(l.soldAt), "soldPrice": l.soldPrice,
+                "soldAt": ms(l.soldAt), "soldPrice": l.soldPrice, "shutter": l.leafShutter.count == 2 ? l.leafShutter : nil,
             ])
         }
         let filters: [[String: Any]] = all(FilterItem.self).map { f in
@@ -481,6 +481,7 @@ enum WebFormat {
             c.createdAt = date(r["createdAt"]) ?? c.createdAt; c.sortOrder = int(r, "sortOrder") ?? c.sortOrder
             c.lensesChosen = r["lensesChosen"] as? Bool ?? false; c.linkedLensIDs = (r["lensIds"] as? [String] ?? []).compactMap(uuid)
             c.deletedAt = date(r["deletedAt"])
+            c.customSpec = BodySpec(web: r["spec"])
             c.digital = r["digital"] as? Bool ?? false; c.soldAt = date(r["soldAt"]); c.soldPrice = str(r, "soldPrice")
         }
         let lenses = all(LensItem.self)
@@ -491,6 +492,7 @@ enum WebFormat {
             l.brand = str(r, "brand") ?? ""; l.model = str(r, "model") ?? ""; l.mount = str(r, "mount") ?? ""
             l.zoomLens = r["zoom"] as? Bool ?? false; l.focalMin = int(r, "focalMin") ?? 0; l.focalMax = int(r, "focalMax") ?? 0
             l.apertureOpen = str(r, "apertureOpen") ?? ""; l.apertureClose = str(r, "apertureClose") ?? ""
+            l.leafShutter = (r["shutter"] as? [NSNumber])?.map(\.doubleValue) ?? []
             if let p = photo(r["id"] as? String ?? "") { l.photo = p }
             l.purchasedAt = date(r["purchasedAt"]); l.price = str(r, "price"); l.seller = str(r, "seller")
             l.tags = r["tags"] as? [String] ?? []; l.createdAt = date(r["createdAt"]) ?? l.createdAt

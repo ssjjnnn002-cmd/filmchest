@@ -48,6 +48,7 @@ struct CameraDetailView: View {
                         .shadow(color: .black.opacity(0.25), radius: 10, y: 8)
                     Text(camera.displayName).font(.title2.bold())
                     Text(specText).font(.subheadline).foregroundStyle(.secondary)
+                    if let line = camera.specLine.nilIfBlank { Text(line).font(.subheadline).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
@@ -283,6 +284,9 @@ struct LensEditView: View {
     @State private var focalMax = ""
     @State private var apertureOpen = ""
     @State private var apertureClose = ""
+    @State private var leaf = false
+    @State private var leafFast = "500"
+    @State private var leafSlow = "1"
     @State private var photo: Data?
     /// 끌어서 돌려 보는 각도 (보기만, 저장하지 않는다)
     @State private var angle = LensViewAngle.standard
@@ -325,6 +329,11 @@ struct LensEditView: View {
                     }
                     specField("최대개방", text: $apertureOpen, unit: "f/", leading: true, numeric: false)
                     specField("최소개방", text: $apertureClose, unit: "f/", leading: true, numeric: false)
+                    Toggle("렌즈에 셔터 내장", isOn: $leaf)
+                    if leaf {
+                        SpecValueField(title: "가장 빠른 셔터", text: $leafFast, unit: "1/", leading: true, prompt: "500", keyboard: .number)
+                        SpecValueField(title: "가장 느린 셔터", text: $leafSlow, unit: "초", prompt: "1 또는 1/15", keyboard: .fraction)
+                    }
                 }
                 PurchaseFields(hasDate: $hasPurchaseDate, date: $purchaseDate, price: $price, seller: $seller)
                 SoldFields(hasDate: $hasSoldDate, date: $soldDate, price: $soldPrice)
@@ -375,6 +384,9 @@ struct LensEditView: View {
                 apertureClose = saved
             }
         }
+        if let range = lens?.leafShutter, range.count == 2 {
+            leaf = true; leafFast = BodySpec.trim(range[0]); leafSlow = BodySpec.secText(range[1])
+        }
         photo = lens?.photo
         hasPurchaseDate = lens?.purchasedAt != nil
         purchaseDate = lens?.purchasedAt ?? Date()
@@ -396,22 +408,7 @@ struct LensEditView: View {
     }
 
     private func specField(_ title: String, text: Binding<String>, unit: String, leading: Bool = false, numeric: Bool) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-            Spacer(minLength: 8)
-            if leading {
-                Text(unit).foregroundStyle(.secondary)
-            }
-            TextField(leading ? "1.4" : "50", text: text)
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 120)
-                #if os(iOS)
-                .keyboardType(numeric ? .numberPad : .decimalPad)
-                #endif
-            if !leading {
-                Text(unit).foregroundStyle(.secondary)
-            }
-        }
+        SpecValueField(title: title, text: text, unit: unit, leading: leading, prompt: leading ? "1.4" : "50", keyboard: numeric ? .number : .decimal)
     }
 
     private func digits(_ text: String) -> Int { Int(text.filter(\.isNumber)) ?? 0 }
@@ -438,6 +435,7 @@ struct LensEditView: View {
         target.focalMax = maxFocal
         target.apertureOpen = cleanStop(apertureOpen)
         target.apertureClose = cleanStop(apertureClose)
+        target.leafShutter = leaf ? BodySpec.range(fast: leafFast, slow: leafSlow) ?? [] : []
         target.photo = photo
         target.purchasedAt = hasPurchaseDate ? purchaseDate : nil
         target.price = PriceText.grouped(price).nilIfBlank

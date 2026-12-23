@@ -27,6 +27,8 @@ struct CameraEditView: View {
     @State private var price = ""
     @State private var seller = ""
     @State private var digital = false
+    /// 직접 고친 노출 사양 (nil이면 카메라 목록 값을 그대로 따른다)
+    @State private var specEdit: BodySpecForm?
     @State private var hasSoldDate = false
     @State private var soldDate = Date()
     @State private var soldPrice = ""
@@ -165,6 +167,8 @@ struct CameraEditView: View {
                         LabeledField("렌즈", text: $fixedLens)
                     }
                 }
+
+                if !digital { specSection }
 
                 Section {
                     LabeledField("배터리 종류", text: $battery)
@@ -329,6 +333,45 @@ struct CameraEditView: View {
         .tint(on ? Theme.safelight : .secondary)
     }
 
+    // MARK: 셔터 · 노출
+
+    private var baseSpec: BodySpec {
+        .catalog(brand: brand, model: model, compact: style == .compact, fixedLens: interchangeable ? nil : fixedLens)
+    }
+    private func spec<T>(_ key: WritableKeyPath<BodySpecForm, T>) -> Binding<T> {
+        Binding { (specEdit ?? BodySpecForm(baseSpec))[keyPath: key] } set: { v in
+            var form = specEdit ?? BodySpecForm(baseSpec)
+            form[keyPath: key] = v
+            // 화면이 그려지며 같은 값이 다시 들어온 것은 고친 게 아니다
+            if form != (specEdit ?? BodySpecForm(baseSpec)) { specEdit = form }
+        }
+    }
+
+    private var specSection: some View {
+        Section {
+            let form = specEdit ?? BodySpecForm(baseSpec)
+            Toggle("셔터속도 직접 맞추기", isOn: spec(\.manual))
+            if form.manual {
+                SpecValueField(title: "가장 빠른 셔터", text: spec(\.fast), unit: "1/", leading: true, prompt: "1000", keyboard: .number)
+                SpecValueField(title: "가장 느린 셔터", text: spec(\.slow), unit: "초", prompt: "1 또는 1/15", keyboard: .fraction)
+            }
+            Toggle("조리개 우선 (A)", isOn: spec(\.a))
+            if form.manual { Toggle("셔터 우선 (S)", isOn: spec(\.s)) }
+            Toggle("프로그램 (P)", isOn: spec(\.p))
+            if !interchangeable, fixedLens.nilIfBlank != nil {
+                SpecValueField(title: "최대개방", text: spec(\.open), unit: "f/", leading: true, prompt: "2.8", keyboard: .decimal)
+                SpecValueField(title: "최소개방", text: spec(\.close), unit: "f/", leading: true, prompt: "22", keyboard: .decimal)
+            }
+            if specEdit != nil {
+                Button(CameraCatalog.match(brand: brand, model: model) == nil ? "기본값으로" : "목록 값으로") { specEdit = nil }
+            }
+        } header: {
+            Text("셔터 · 노출")
+        } footer: {
+            Text("상세 기록 다이얼에 이 값만 나와요.")
+        }
+    }
+
     private func load() {
         guard let camera else { return }
         brand = camera.brand
@@ -354,6 +397,7 @@ struct CameraEditView: View {
         price = camera.price ?? ""
         seller = camera.seller ?? ""
         digital = camera.digital
+        specEdit = camera.customSpec == nil ? nil : BodySpecForm(camera.spec)
         hasSoldDate = camera.soldAt != nil
         soldDate = camera.soldAt ?? Date()
         soldPrice = camera.soldPrice ?? ""
@@ -396,6 +440,7 @@ struct CameraEditView: View {
 
     /// 카탈로그 정보로 채우기
     private func apply(_ cam: CatalogCamera) {
+        if cam != CameraCatalog.match(brand: brand, model: model) { specEdit = nil }
         brand = cam.brand
         model = cam.model
         format = cam.format
@@ -454,6 +499,7 @@ struct CameraEditView: View {
         target.price = PriceText.grouped(price).nilIfBlank
         target.seller = seller.nilIfBlank
         target.digital = digital
+        target.customSpec = specEdit?.spec(base: baseSpec)
         target.soldAt = hasSoldDate ? soldDate : nil
         target.soldPrice = hasSoldDate ? PriceText.grouped(soldPrice).nilIfBlank : nil
         if let place = seller.nilIfBlank { SellerDirectory.remember(place) }
@@ -526,5 +572,31 @@ struct CameraCatalogPicker: View {
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 600)
         #endif
+    }
+}
+
+/// 단위가 붙은 사양 칸 (카메라 셔터·조리개, 렌즈 사양)
+struct SpecValueField: View {
+    enum Keyboard { case number, decimal, fraction }
+    let title: String
+    @Binding var text: String
+    let unit: String
+    var leading = false
+    var prompt = ""
+    var keyboard: Keyboard = .decimal
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Spacer(minLength: 8)
+            if leading { Text(unit).foregroundStyle(.secondary) }
+            TextField(prompt, text: $text)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 120)
+                #if os(iOS)
+                .keyboardType(keyboard == .number ? .numberPad : keyboard == .decimal ? .decimalPad : .numbersAndPunctuation)
+                #endif
+            if !leading { Text(unit).foregroundStyle(.secondary) }
+        }
     }
 }

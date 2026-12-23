@@ -33,14 +33,14 @@ export const comps = {
   'Yashica Lynx 14E': NONE, 'Yashica Mat-124G': NONE, 'Yashica Mat-124': NONE, 'Yashica D': NONE,
   'Ricoh 500G': NONE, 'Ricoh KR-5': NONE, 'Konica Auto S2': NONE, 'Konica Autoreflex T3': NONE,
   'Fujifilm GA645': HALF2, 'Fujifilm GA645Zi': HALF2,
-  'Fujifilm GS645S': NONE, 'Fujifilm GW690': NONE, 'Fujifilm GSW690': NONE, 'Fujifilm GW670': NONE, 'Fujifilm GF670': NONE,
+  'Fujifilm GS645S': NONE, 'Fujifilm GW690': NONE, 'Fujifilm GSW690': NONE, 'Fujifilm GW670': NONE,
   // Rollei · Voigtländer · Zeiss Ikon · Hasselblad
   'Rollei Rolleiflex 2.8F': NONE, 'Rollei Rolleiflex 3.5F': NONE, 'Rollei Rolleicord': NONE,
   'Rollei Rollei 35': NONE, 'Rollei Rollei 35S': NONE, 'Rollei Rollei 35SE': NONE, 'Rollei Rollei 35T': NONE,
   'Voigtländer Bessa R': NONE, 'Voigtländer Bessa R2': NONE, 'Voigtländer Bessa-L': NONE, 'Zeiss Ikon Contessa': NONE,
   'Hasselblad 500C': NONE, 'Hasselblad 500C/M': NONE, 'Hasselblad 501CM': NONE, 'Hasselblad 503CW': NONE,
   // 중형 · 그 밖
-  'Mamiya RB67': NONE, 'Mamiya RZ67': NONE, 'Mamiya 6': NONE, 'Mamiya 6MF': NONE, 'Mamiya 645 1000S': NONE,
+  'Mamiya RB67': NONE, 'Mamiya RZ67': NONE, 'Mamiya 645 1000S': NONE,
   'Mamiya C330': NONE, 'Mamiya C220': NONE,
   'Bronica SQ-A': NONE, 'Bronica SQ-Ai': NONE, 'Bronica ETRS': NONE, 'Bronica ETRSi': NONE, 'Bronica GS-1': NONE,
   'Kiev 88': NONE, 'Kiev 60': NONE, 'Plaubel Makina 67': NONE, 'Seagull 4A': NONE, 'Lomo Lubitel 166': NONE,

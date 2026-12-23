@@ -4,77 +4,26 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import { framesPerRoll, lensIdAt, type GeoPoint, type MeterShot, type Roll } from '../core/types'
+import { framesPerRoll, lensIdAt, type Camera, type GeoPoint, type Lens as GearLens, type MeterShot, type Roll } from '../core/types'
 import { filmDisplayName } from '../core/films'
-import { catalogMatch } from '../core/cameras'
+import { baseDial, dialLens, dialOf, fixedDialLens, type Dial, type DialLens } from '../core/exposure'
 import { exposureText, formatAperture, formatComp, formatShutter, meterFrameTitle, shotRowMeta } from '../core/meter'
 import { cameraName, rollCameraFormat, rollFilm, Confirm, Sheet, Canister as UiCanister } from '../ui/common'
 import { currentPlace } from '../platform'
 import { PlacePicker } from './Editors'
-import { fixedLens, meterLens } from './Meter'
 
 // 상세 기록 (노출계 없이): 카메라 윗면 다이얼로 셔터 · 노출 보정 · 조리개(맨 끝 ⚡)를 맞추고,
 // 셔터를 누르면 레버가 감기며 그 칸에 장소·시간과 함께 남는다. 다이얼 값은 이 카메라·렌즈가 지원하는 것만.
 // 아이폰 ManualRecordView와 같은 배치·규칙. 기록은 노출계와 같은 meterShots로 롤에 저장한다
 
-type Lens = { id: string; name: string; min: number; max: number; open: number; close: number; fixed?: boolean }
+type Lens = DialLens
 
-const STANDARD = [1 / 8000, 1 / 4000, 1 / 2000, 1 / 1000, 1 / 500, 1 / 250, 1 / 125, 1 / 60, 1 / 30, 1 / 15, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 15, 30]
-const COMPS = Array.from({ length: 13 }, (_, i) => (i - 6) / 3)
 const FILTERS: [string, number][] = [['UV', 0], ['노랑', 1], ['주황', 2], ['빨강', 3], ['녹색', 2], ['편광', 1.5], ['ND2', 1], ['ND4', 2], ['ND8', 3],
   ['ND16', 4], ['ND64', 6], ['ND1000', 10], ['80A 블루', 2], ['85B 앰버', 0.67]]
-// 셔터 자리 값: P = -2, A = 0, B = -1, 그 밖은 초
-const P = -2, A = 0, B = -1
-const nearest = (list: number[], v: number) => list.reduce((b, x, i) => (Math.abs(Math.log2(x / v)) < Math.abs(Math.log2(list[b] / v)) ? i : b), 0)
-const dialS = (t: number) => (t === P ? 'P' : t === A ? 'A' : t === B ? 'B' : t >= 1 ? `${t}"` : String(Math.round(1 / t)))
 const trim = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 const pad = (n: number) => String(n).padStart(2, '0')
 const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 const buzz = (ms: number) => { try { navigator.vibrate?.(ms) } catch { /* 진동 없음 */ } }
-
-function apertures(open: number, close: number) {
-  const list = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22].filter((x) => x >= open - 0.01 && x <= close + 0.01)
-  if (!list.length || list[0] - open > 0.05) list.unshift(Math.round(open * 10) / 10)
-  return list
-}
-/** 이 카메라의 셔터 속도. 1/400·1/300·1/6000처럼 표준 단계가 아닌 최고·최저 값도 넣는다 */
-function speeds(fastest: number, slowest: number) {
-  const list = STANDARD.filter((t) => t >= 1 / fastest - 1e-9 && t <= slowest + 1e-9)
-  for (const v of [1 / fastest, slowest]) if (!list.some((t) => Math.abs(Math.log2(t / v)) < 0.05)) list.push(v)
-  return list.sort((a, b) => a - b)
-}
-
-// ───────── 다이얼 상태 (메인과 컷 고치기가 같이 쓴다)
-/** comps: 이 카메라에서 고를 수 있는 노출 보정 값 (catalog/comps.mjs) */
-interface Dial { stops: number[]; aps: number[]; s: number; a: number; c: number; fullAuto: boolean; lastA: number; comps: number[] }
-const dialOf = {
-  /** 셔터 자리: P 모드가 있으면 맨 앞 P, 셔터를 고를 수 있으면 A · 값 · B, 조리개 우선 자동은 A만, 완전 자동은 P만 */
-  stops: (sp: number[], manual: boolean, program: boolean) => (!manual ? [program ? P : A] : [...(program ? [P] : []), A, ...sp, B]),
-  program: (d: Dial) => d.stops[d.s] === P,
-  flashIndex: (d: Dial) => (d.fullAuto ? 1 : d.aps.length + 1),
-  flash: (d: Dial) => d.a === dialOf.flashIndex(d),
-  shutter: (d: Dial) => { const v = d.stops[d.s]; return v === P || v === A || v === undefined ? null : v },
-  aperture: (d: Dial) => (dialOf.program(d) || d.fullAuto || d.a === 0 || dialOf.flash(d) || d.a > d.aps.length ? null : d.aps[d.a - 1]),
-  comp: (d: Dial) => (d.comps.length > 1 ? d.comps[d.c] ?? 0 : 0),
-  mode: (d: Dial): MeterShot['mode'] => {
-    if (dialOf.program(d)) return 'P'
-    const a = dialOf.aperture(d), s = dialOf.shutter(d)
-    return a != null && s != null ? 'M' : a != null ? 'A' : s != null ? 'S' : 'P'
-  },
-  apLabels: (d: Dial) => (d.fullAuto ? ['A', '⚡'] : ['A', ...d.aps.map(trim), '⚡']),
-  /** 기록된 컷 값으로 다이얼을 맞춘다 */
-  fromShot: (shot: MeterShot, like: Dial, aps: number[]): Dial => {
-    const st = like.stops, sp = st.map((v, i) => [v, i]).filter(([v]) => v > 0)
-    let s = st.indexOf(A) >= 0 ? st.indexOf(A) : 0
-    if (shot.shutter != null && shot.shutter < 0 && st.includes(B)) s = st.indexOf(B)
-    else if (shot.shutter != null && shot.shutter > 0 && sp.length) s = sp[nearest(sp.map(([v]) => v), shot.shutter)][1]
-    else if (shot.mode === 'P' && st.includes(P)) s = st.indexOf(P)
-    const ap = like.fullAuto || shot.aperture == null ? 0 : 1 + nearest(aps, shot.aperture)
-    const cs = like.comps
-    const c = cs.reduce((b, x, i) => (Math.abs(x - shot.comp) < Math.abs(cs[b] - shot.comp) ? i : b), 0)
-    return { stops: st, aps, s, a: shot.flash ? (like.fullAuto ? 1 : aps.length + 1) : ap, c, fullAuto: like.fullAuto, lastA: ap, comps: cs }
-  },
-}
 
 // ───────── 소리 (노출계와 같은 잡음 딸깍)
 let ac: AudioContext | null = null
@@ -100,44 +49,28 @@ export function ManualRecord({ roll, onClose }: { roll: Roll; onClose: () => voi
   return <Recorder roll={roll} camera={camera ?? undefined} allLenses={allLenses} onClose={onClose} />
 }
 
-type Cam = { brand: string; model: string; mount?: string; fixedLens?: string; style: string }
-type GearLens = Parameters<typeof meterLens>[0]
 
 /** 이 롤의 카메라·렌즈로 정하는 다이얼 자리 (기록 화면과 컷 고치기가 같이 쓴다) */
-function setupOf(roll: Roll, camera: Cam | undefined, allLenses: GearLens[]) {
+function setupOf(roll: Roll, camera: Camera | undefined, allLenses: GearLens[]) {
   const film = rollFilm(roll)
-  const frames = roll.exposures || (framesPerRoll[rollCameraFormat(camera as never, roll)] ?? 36)
+  const frames = roll.exposures || (framesPerRoll[rollCameraFormat(camera, roll)] ?? 36)
   const iso = roll.shotISO ?? film?.iso ?? 400
   // 렌즈: 고정형이면 이름에서, 아니면 같은 마운트 렌즈 (아이폰과 같음)
   const fixedName = camera?.fixedLens ?? roll.cameraFixedLens
   const mount = camera?.mount ?? allLenses.find((l) => l.id === roll.lensId)?.mount
-  const lensList: Lens[] = fixedName ? [] : allLenses.filter((l) => l.mount && l.mount === mount).map(meterLens)
+  const lensList: Lens[] = fixedName ? [] : allLenses.filter((l) => l.mount && l.mount === mount).map(dialLens)
   const lensById = (id?: string): Lens | undefined => {
-    if (fixedName) return fixedLens(fixedName)
+    if (fixedName) return fixedDialLens(fixedName, camera)
     const l = allLenses.find((x) => x.id === id)
-    return l ? meterLens(l) : undefined
+    return l ? dialLens(l) : undefined
   }
-  // 셔터 범위·P 모드: 카메라 목록(catalog/shutters.mjs). 모르면 똑딱이는 완전 자동, 그 밖은 1/1000–1초
-  const known = camera ? catalogMatch(camera.brand, camera.model) : undefined
-  const range = known?.shutter ?? (camera?.style === 'compact' ? [] : [1000, 1])
-  const manual = range.length === 2
-  const program = known ? !!known.program : camera?.style === 'compact'
-  const baseDial = (lens: Lens): Dial => {
-    const aps = apertures(lens.open, lens.close)
-    const fullAuto = !manual && program
-    const stops = dialOf.stops(manual ? speeds(range[0], range[1]) : [], manual, program)
-    const sp = stops.map((v, i) => [v, i]).filter(([v]) => v > 0)
-    // 노출 보정: 이 카메라에 있는 값만 (XA는 역광 +1.5 하나, 기계식은 없음)
-    const comps = known?.comp ? (known.comp.length ? known.comp : [0]) : fullAuto ? [0] : COMPS
-    return { stops, aps, s: manual && sp.length ? sp[nearest(sp.map(([v]) => v), 1 / 125)][1] : 0,
-      a: fullAuto ? 0 : 1 + nearest(aps, 8), c: Math.max(0, comps.indexOf(0)), fullAuto, lastA: 0, comps }
-  }
-  return { film, frames, iso, lensList, lensById, baseDial }
+  // 다이얼 자리는 카메라 사양(직접 고친 값 → 목록)과 렌즈에서 (core/exposure)
+  return { film, frames, iso, lensList, lensById, baseDial: (lens: Lens) => baseDial(camera, lens) }
 }
 const GENERIC: Lens = { id: 'generic', name: '렌즈', min: 50, max: 50, open: 1.4, close: 22 }
 
 function Recorder({ roll, camera, allLenses, onClose }: {
-  roll: Roll; camera?: Cam; allLenses: GearLens[]; onClose: () => void
+  roll: Roll; camera?: Camera; allLenses: GearLens[]; onClose: () => void
 }) {
   const setup = useMemo(() => setupOf(roll, camera, allLenses), [roll.id, camera, allLenses])
   const { film, frames, iso, lensList } = setup
@@ -148,7 +81,7 @@ function Recorder({ roll, camera, allLenses, onClose }: {
     (last?.lensId ? setup.lensById(last.lensId) : undefined) ?? setup.lensById(lensIdAt(roll, Math.max(0, ...shots.map((s) => s.pos)) + 1) ?? roll.lensId) ?? GENERIC)
   const [dial, setDial] = useState<Dial>(() => {
     const base = setup.baseDial(lens)
-    return last ? dialOf.fromShot(last, base, base.aps) : base
+    return last ? dialOf.fromShot(last, base, false) : base
   })
   const [filters, setFilters] = useState<string[]>(() => last?.filters ?? [])
   // 카메라 ISO: 필름 감도(box)와 다르게 맞추면 오버·언더로 컷마다 기록
@@ -268,7 +201,7 @@ function Recorder({ roll, camera, allLenses, onClose }: {
       <div className="mr-space" />
       <div className="mr-bottom">
         <Controls counter={String(frame)} flash={dialOf.flash(dial)} leverOut={leverOut} rewind={rewind} down={down}
-          onFlash={() => { setDial((d) => (dialOf.flash(d) ? { ...d, a: d.lastA } : { ...d, lastA: d.a, a: dialOf.flashIndex(d) })); buzz(15) }}
+          onFlash={() => { setDial(dialOf.toggleFlash); buzz(15) }}
           onShutter={() => { audio(); fire() }} />
         <div className="mr-stripwrap">
           <div className="mr-strip" ref={stripRef}>
@@ -326,7 +259,7 @@ function Recorder({ roll, camera, allLenses, onClose }: {
         <Sheet title="필름 · 컷 기록" onClose={() => setSheet(undefined)} right={<button className="btn ghost" onClick={() => setSheet(undefined)}><b>완료</b></button>}>
           <div className="section">
             <div className="row static" style={{ gap: 14 }}>
-              {film && <UiCanister film={film} format={rollCameraFormat(camera as never, roll)} thumb={[96, 60]} />}
+              {film && <UiCanister film={film} format={rollCameraFormat(camera, roll)} thumb={[96, 60]} />}
               <span className="grow">
                 {film?.brand && <small className="lot-brand">{film.brand}</small>}
                 <b>{film ? (film.brand ? film.name : filmDisplayName(film)) : '필름'}</b>
@@ -353,12 +286,12 @@ function Recorder({ roll, camera, allLenses, onClose }: {
       {sheet === 'lens' && (
         <LensSheet lenses={lensList} current={lens} onClose={() => setSheet(undefined)} onPick={(l) => {
           setLens(l)
-          setDial((d) => { const keep = dialOf.aperture(d), aps = apertures(l.open, l.close); return { ...d, aps, a: dialOf.flash(d) ? aps.length + 1 : keep != null ? 1 + nearest(aps, keep) : 0 } })
+          setDial((d) => dialOf.relens(d, setup.baseDial(l)))
           setSheet(undefined); show(`${l.name}로 바꿨어요 · 다음 컷부터 기록돼요`)
         }} />
       )}
       {editShot && (
-        <ShotEdit shot={editShot} like={dial} lenses={lensList.length ? lensList : [lens]} current={lens} iso={camIso} box={box}
+        <ShotEdit shot={editShot} dialFor={setup.baseDial} lenses={lensList.length ? lensList : [lens]} current={lens} iso={camIso} box={box}
           onClose={() => setEditing(undefined)}
           onSave={(s) => { save(shots.map((x) => (x.pos === s.pos ? { ...s, edited: true } : x))); setEditing(undefined); show(`${s.pos}번을 고쳤어요`) }}
           onDelete={() => { save(shots.filter((x) => x.pos !== editShot.pos)); setEditing(undefined); show(`${editShot.pos}번 기록을 지웠어요`) }} />
@@ -378,11 +311,10 @@ function RecordDials({ dial, onChange, onLocked }: { dial: Dial; onChange: (d: D
   // 보정하면: 다이얼 숫자 그대로 몇 스톱 더 밝게/더 어둡게 (보정은 셔터·조리개를 옮기는 것, 필름 감도는 그대로)
   const compNote = comp ? `${formatComp(Math.abs(comp)).replace('+', '')}스톱\n${comp > 0 ? '더 밝게' : '더 어둡게'}` : undefined
   const sh = dialOf.shutter(dial), ap = dialOf.aperture(dial)
-  const accentS = new Set(dial.stops.map((v, i) => (v <= 0 ? i : -1)).filter((i) => i >= 0))
   return (
     <div className="mr-dials">
-      <TopDial low title="셔터" labels={dial.stops.map(dialS)} index={dial.s} onChange={(s) => onChange({ ...dial, s })} size={132}
-        big={program ? 'P 자동' : sh != null ? formatShutter(sh) : '자동'} accent={accentS} bigSize={24}
+      <TopDial low title="셔터" labels={dialOf.shutterLabels(dial)} index={dial.s} onChange={(s) => onChange({ ...dial, s })} size={132}
+        big={program ? 'P 자동' : sh != null ? formatShutter(sh) : '자동'} accent={dialOf.accents(dial.stops)} bigSize={24}
         disabled={dial.stops.length < 2} onLocked={() => onLocked(dial.fullAuto ? '이 카메라는 셔터·조리개를 자동으로 정해요' : '이 카메라는 셔터를 자동으로 정해요')} />
       <div className="mr-comp-dial">
         <TopDial title={compNote ?? '노출 보정'} titleOn={!!compNote} labels={dial.comps.map((c) => (c === 0 ? '0' : Number.isInteger(c * 2) ? formatComp(c) : '·'))} index={dial.c}
@@ -391,7 +323,7 @@ function RecordDials({ dial, onChange, onLocked }: { dial: Dial; onChange: (d: D
       </div>
       <TopDial low title="조리개" labels={dialOf.apLabels(dial)} index={dial.a} onChange={(a) => onChange({ ...dial, a })} size={132}
         big={flash ? '플래시' : program ? 'P 자동' : ap != null ? formatAperture(ap) : '자동'}
-        accent={new Set([0, dialOf.flashIndex(dial)])} bigSize={24}
+        accent={dialOf.accents(dial.ap)} bigSize={24}
         disabled={program} onLocked={() => onLocked('P 모드에서는 조리개도 카메라가 정해요')} />
     </div>
   )
@@ -622,11 +554,11 @@ function Canister({ iso, frames, colors, onClick }: { iso: number; frames: numbe
 }
 
 // ───────── 컷 고치기 (메인과 같은 다이얼 배치, 그 컷 값으로 맞춰서 연다)
-function ShotEdit({ shot, like, lenses, current, box, onClose, onSave, onDelete }: {
-  shot: MeterShot; like: Dial; lenses: Lens[]; current: Lens; iso: number; box: number; onClose: () => void; onSave: (s: MeterShot) => void; onDelete: () => void
+function ShotEdit({ shot, dialFor, fresh, lenses, current, box, onClose, onSave, onDelete }: {
+  shot: MeterShot; dialFor: (l: Lens) => Dial; /** 기록이 없던 컷 */ fresh?: boolean; lenses: Lens[]; current: Lens; iso: number; box: number; onClose: () => void; onSave: (s: MeterShot) => void; onDelete: () => void
 }) {
   const [lens, setLens] = useState<Lens>(() => lenses.find((l) => l.id === shot.lensId) ?? current)
-  const [dial, setDial] = useState<Dial>(() => dialOf.fromShot(shot, like, apertures(lens.open, lens.close)))
+  const [dial, setDial] = useState<Dial>(() => dialOf.fromShot(shot, dialFor(lens), !fresh))
   const [filters, setFilters] = useState<string[]>(shot.filters ?? [])
   const [placeName, setPlaceName] = useState(shot.place ?? '')
   const [point, setPoint] = useState<GeoPoint | undefined>(shot.lat != null && shot.lon != null ? { latitude: shot.lat, longitude: shot.lon } : undefined)
@@ -688,7 +620,7 @@ function ShotEdit({ shot, like, lenses, current, box, onClose, onSave, onDelete 
       {sheet === 'lens' && (
         <LensSheet lenses={lenses} current={lens} onClose={() => setSheet(undefined)} onPick={(l) => {
           setLens(l)
-          setDial((d) => { const keep = dialOf.aperture(d), aps = apertures(l.open, l.close); return { ...d, aps, a: dialOf.flash(d) ? aps.length + 1 : keep != null ? 1 + nearest(aps, keep) : 0 } })
+          setDial((d) => dialOf.relens(d, dialFor(l)))
           setSheet(undefined)
         }} />
       )}
@@ -710,7 +642,7 @@ export function RollShotEdit({ roll, pos, create, onClose, onToast }: { roll: Ro
   const current = setup.lensById(shot.lensId ?? lensIdAt(roll, pos) ?? roll.lensId) ?? GENERIC
   const save = (list: MeterShot[]) => db.rolls.update(roll.id, { meterShots: list })
   return (
-    <ShotEdit shot={shot} like={setup.baseDial(current)} lenses={setup.lensList.length ? setup.lensList : [current]} current={current} iso={setup.iso} box={setup.film?.iso ?? setup.iso}
+    <ShotEdit shot={shot} dialFor={setup.baseDial} fresh={!found} lenses={setup.lensList.length ? setup.lensList : [current]} current={current} iso={setup.iso} box={setup.film?.iso ?? setup.iso}
       onClose={onClose}
       onSave={(s) => { void save(found ? (roll.meterShots ?? []).map((x) => (x.pos === s.pos ? { ...s, edited: true } : x)) : [...(roll.meterShots ?? []), { ...s, edited: true }]); onClose(); onToast(`${s.pos}번을 고쳤어요`) }}
       onDelete={() => { void save((roll.meterShots ?? []).filter((x) => x.pos !== pos)); onClose(); onToast(`${pos}번 기록을 지웠어요`) }} />

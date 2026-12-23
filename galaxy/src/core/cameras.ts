@@ -20,6 +20,10 @@ export interface CatalogCamera {
   comp?: number[]
   /** P(프로그램) 모드가 있음 */
   program?: boolean
+  /** 자동 노출: 'A' 조리개 우선, 'S' 셔터 우선, 'AS' 둘 다, '' 없음 (catalog/modes.mjs) */
+  auto?: string
+  /** 렌즈 일체형의 최소 조리개 (f/22가 아닐 때만) */
+  close?: number
 }
 
 export const catalog: CatalogCamera[] = catalogData
