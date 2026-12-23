@@ -102,7 +102,14 @@ struct FilmCanisterView: View {
     var body: some View {
         Group {
             if let image {
-                Image(cgImage: image).resizable().aspectRatio(contentMode: fill ? .fill : .fit)
+                if fill {
+                    // 칸보다 조금 크게 놓는다: 칸 모양·화면 배율이 달라도 가장자리에 틈이 안 보인다
+                    // (그림을 바로 놓으면 칸보다 넓은 그림이 카드까지 넓힌다: 칸 크기는 그대로 두고 위에 얹는다)
+                    Color.clear.overlay { Image(cgImage: image).resizable().scaledToFill().scaleEffect(1.04) }.clipped()
+                } else {
+                    Image(cgImage: image).resizable().scaledToFit().clipShape(FilmBoxShape())
+                        .overlay(FilmBoxShape().stroke(.black.opacity(0.12), lineWidth: 0.5))
+                }
             } else if stock != nil {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -115,6 +122,13 @@ struct FilmCanisterView: View {
             image = await CanisterCache.render(stock, format: format)
         }
         .accessibilityLabel(stock?.displayName ?? "필름")
+    }
+}
+
+/// 필름 상자 모서리: 그림 크기에 맞춰 둥글게 (웹·갤럭시와 같은 비율)
+struct FilmBoxShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: rect, cornerRadius: max(1.5, rect.width * 0.045), style: .continuous)
     }
 }
 
@@ -140,7 +154,9 @@ enum CanisterCache {
         case .instaxMini, .instaxSquare, .instaxWide, .polaroid: k = "inst"
         default: k = format.is120 ? "120" : "135"
         }
-        guard let image = UIImage(named: "filmbox-\(stock.id)-\(k)")?.cgImage else { return nil }
+        // 그 규격 그림이 없으면 같은 필름의 다른 규격 그림
+        guard let image = [k, "135", "120", "110", "45", "810", "inst"].lazy
+            .compactMap({ UIImage(named: "filmbox-\(stock.id)-\($0)")?.cgImage }).first else { return nil }
         cache.setObject(image, forKey: key(stock, format))
         return image
         #else
@@ -151,7 +167,7 @@ enum CanisterCache {
     static func render(_ stock: FilmStock, format: FilmFormat) async -> CGImage? {
         if let hit = cached(stock, format: format) { return hit }
         let image = await Task.detached(priority: .userInitiated) {
-            FilmCanisterRenderer.render(stock, format: format, size: 480)
+            FilmBoxRenderer.render(stock, format: format, width: 480)
         }.value
         if let image { cache.setObject(image, forKey: key(stock, format)) }
         return image

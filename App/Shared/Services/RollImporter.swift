@@ -309,16 +309,24 @@ extension RollImporter {
     /// 이 컷의 촬영 정보 (지금 롤 기록 기준: 카메라·렌즈·날짜·장소·노출)
     @MainActor
     static func metadata(for frame: FrameItem, roll: RollItem) -> FrameMetadata? {
-        let snapshot = roll.snapshot()
-        let count = max(roll.frameCount ?? 0, frame.index)
-        let timeline = snapshot.frameTimeline(count: count, offset: roll.meterOffset)
-        guard frame.index >= 1, frame.index <= timeline.count else { return nil }
-        let info = timeline[frame.index - 1]
-        return FrameMetadata(frame: frame.index, frameCount: count, date: snapshot.dateUnknown ? nil : info.date, timeZone: info.timeZone,
-                             location: info.location, camera: snapshot.camera(at: frame.index - roll.meterOffset), lens: snapshot.lens(at: frame.index, offset: roll.meterOffset),
-                             film: snapshot.film, shotISO: snapshot.iso(at: frame.index, offset: roll.meterOffset),
-                             labName: snapshot.roll.labName, scannerName: roll.scannerName,
-                             rollID: snapshot.roll.id, exposure: snapshot.exposures[frame.index - roll.meterOffset])
+        var timelines: [Int: [FrameInfo]] = [:]
+        return metadata(index: frame.index, frameCount: roll.frameCount ?? 0, offset: roll.meterOffset, scanner: roll.scannerName,
+                        snapshot: roll.snapshot(), timelines: &timelines)
+    }
+
+    /// 화면 기록 객체를 만지지 않는 계산 (어느 스레드에서나). timelines: 한 롤을 여러 컷 볼 때 한 번 펼친 날짜·장소를 다시 쓴다
+    private static func metadata(index: Int, frameCount: Int, offset: Int, scanner: String?, snapshot: RollSnapshot,
+                                 timelines: inout [Int: [FrameInfo]]) -> FrameMetadata? {
+        let count = max(frameCount, index)
+        let timeline = timelines[count] ?? snapshot.frameTimeline(count: count, offset: offset)
+        timelines[count] = timeline
+        guard index >= 1, index <= timeline.count else { return nil }
+        let info = timeline[index - 1]
+        return FrameMetadata(frame: index, frameCount: count, date: snapshot.dateUnknown ? nil : info.date, timeZone: info.timeZone,
+                             location: info.location, camera: snapshot.camera(at: index - offset), lens: snapshot.lens(at: index, offset: offset),
+                             film: snapshot.film, shotISO: snapshot.iso(at: index, offset: offset),
+                             labName: snapshot.roll.labName, scannerName: scanner,
+                             rollID: snapshot.roll.id, exposure: snapshot.exposures[index - offset])
     }
 
     /// 이미 가져온 롤의 컷 순서를 거꾸로 (프리와인딩인데 정순으로 가져온 경우 등).
@@ -372,18 +380,33 @@ extension RollImporter {
         return (replaced.count, removed)
     }
 
-    /// 사진에 쓰는 롤 정보의 짧은 지문. 바뀌면 드라이브 사진을 다시 올린다
+    /// 사진에 쓰는 롤 정보의 짧은 지문 (컷 번호: 지문). 바뀌면 드라이브 사진을 다시 올린다.
+    /// 롤 기록은 한 번만 읽고 계산은 화면 스레드 밖에서 한다 (컷마다 하면 스크롤이 끊긴다)
     @MainActor
-    static func infoStamp(frame: FrameItem, roll: RollItem) -> String {
-        guard let meta = metadata(for: frame, roll: roll) else { return "0" }
-        let text = String(describing: meta) + "|\(frame.turns)"
-        return String(SHA256.hash(data: Data(text.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined())
+    static func infoStamps(frames: [FrameItem], roll: RollItem) async -> [Int: String] {
+        let snapshot = roll.snapshot()
+        let shots = frames.map { (index: $0.index, turns: $0.turns) }
+        let frameCount = roll.frameCount ?? 0, offset = roll.meterOffset, scanner = roll.scannerName
+        return await Task.detached(priority: .utility) {
+            var timelines: [Int: [FrameInfo]] = [:], out: [Int: String] = [:]
+            for s in shots {
+                guard let meta = metadata(index: s.index, frameCount: frameCount, offset: offset, scanner: scanner,
+                                          snapshot: snapshot, timelines: &timelines) else { out[s.index] = "0"; continue }
+                let text = String(describing: meta) + "|\(s.turns)"
+                out[s.index] = String(SHA256.hash(data: Data(text.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined())
+            }
+            return out
+        }.value
     }
 
     /// 사진 파일 속 날짜·위치·카메라 정보를 지금 롤 기록으로 다시 쓴 사본 (드라이브에 올릴 때). 못 쓰면 nil
     @MainActor
-    static func withCurrentInfo(_ data: Data, frame: FrameItem, roll: RollItem) -> Data? {
+    static func withCurrentInfo(_ data: Data, frame: FrameItem, roll: RollItem) async -> Data? {
         guard let meta = metadata(for: frame, roll: roll) else { return nil }
+        return await Task.detached(priority: .utility) { rewritten(data, meta) }.value
+    }
+
+    private static func rewritten(_ data: Data, _ meta: FrameMetadata) -> Data? {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("drive-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

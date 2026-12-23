@@ -344,7 +344,7 @@ enum WebFormat {
         return try? JSONDecoder().decode(type, from: d)
     }
 
-    @MainActor
+    /// 화면 스레드 밖에서도 부를 수 있다 (그 스레드에서 만든 context로)
     static func export(from context: ModelContext) throws -> Data {
         func all<T: PersistentModel>(_ t: T.Type) -> [T] { (try? context.fetch(FetchDescriptor<T>())) ?? [] }
         var photos: [String: String] = [:]
@@ -414,6 +414,14 @@ enum WebFormat {
             "photos": photos, "deleted": SyncStamp.pruned(SyncStamp.tombs),
         ]
         return try JSONSerialization.data(withJSONObject: file, options: [.sortedKeys])
+    }
+
+    /// 화면을 멈추지 않고 내보내기: 저장된 기록을 따로 열어 뒤에서 읽는다. 아직 저장 안 된 수정이 있으면 화면 쪽 기록 그대로
+    @MainActor
+    static func exportQuietly(_ context: ModelContext) async throws -> Data {
+        if context.hasChanges { return try export(from: context) }
+        let container = context.container
+        return try await Task.detached(priority: .utility) { try export(from: ModelContext(container)) }.value
     }
 
     /// 받은 기록을 합친다 (웹·갤럭시 core/syncMerge와 같은 규칙): 더 최근에 고친 줄만 덮고, 없는 것은 만든다.
@@ -635,7 +643,7 @@ enum DriveSync {
     static func push(_ context: ModelContext, force: Bool = false) async throws {
         // 다른 기기에서 고친 것을 먼저 받아 합친다 (안 받고 올리면 그 기기의 수정을 덮어쓴다)
         _ = try? await pull(context)
-        let data = try WebFormat.export(from: context)
+        let data = try await WebFormat.exportQuietly(context)
         let key = await Task.detached { contentKey(data) }.value   // 기록이 많으면 오래 걸려서 화면 스레드 밖에서
         if !force, key == UserDefaults.standard.string(forKey: pushedKey) {
             UserDefaults.standard.set(Date(), forKey: "filmscan.driveLast")   // 확인했고 같음
@@ -816,6 +824,31 @@ enum DrivePhotos {
         UserDefaults.standard.set(sent, forKey: sentKey)
     }
 
+    /// 여러 컷을 한 번에 기억하기 (한 컷씩 쓰면 목록 전체를 매번 다시 저장해 화면이 멈칫한다)
+    @MainActor
+    private static func remember(_ changes: [String: String]) {
+        guard !changes.isEmpty else { return }
+        var sent = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: String] ?? [:]
+        sent.merge(changes) { _, new in new }
+        UserDefaults.standard.set(sent, forKey: sentKey)
+    }
+
+    /// 롤 하나를 볼 때마다 화면에 자리를 내준다. 스크롤하는 동안에는 멈출 때까지 기다린다
+    @MainActor
+    private static func breathe() async {
+        try? await Task.sleep(for: .milliseconds(4))
+        while !Task.isCancelled, RunLoop.main.currentMode == .tracking { try? await Task.sleep(for: .milliseconds(300)) }
+    }
+
+    /// 사진 앱에 있는 사진과 고친 시각 (화면 스레드 밖에서 한 번에)
+    private static func photoDates(_ ids: [String]) async -> [String: Date?] {
+        await Task.detached(priority: .utility) {
+            var out: [String: Date?] = [:]
+            PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil).enumerateObjects { a, _, _ in out.updateValue(a.modificationDate, forKey: a.localIdentifier) }
+            return out
+        }.value
+    }
+
     /// 다른 기기(웹·갤럭시)가 드라이브에 올린 스캔 사진을 받아 사진 앱에 저장하고 롤에 붙인다.
     /// 이 기기가 올린 폴더와 이미 받은 파일은 건너뛰고, 사진이 비어 있는 롤이 있을 때만 찾아본다.
     @MainActor
@@ -824,8 +857,12 @@ enum DrivePhotos {
         pulling = true
         defer { pulling = false }
         let rolls = ((try? context.fetch(FetchDescriptor<RollItem>())) ?? []).filter { $0.deletedAt == nil && $0.status == .imported }
-        guard rolls.contains(where: { ($0.frames ?? []).isEmpty }),
-              (try? await PhotoLibrary.requestAccess()) != nil,
+        var hasEmpty = false
+        for roll in rolls {
+            if roll.modelContext != nil, (roll.frames ?? []).isEmpty { hasEmpty = true; break }
+            await breathe()
+        }
+        guard hasEmpty, (try? await PhotoLibrary.requestAccess()) != nil,
               let root = try? await DriveClient.rootFolder(),
               let folders = try? await DriveClient.children(root) else { return }
         let mine = Set((UserDefaults.standard.dictionary(forKey: folderKey) as? [String: String] ?? [:]).values)
@@ -865,7 +902,12 @@ enum DrivePhotos {
         let sent = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: String] ?? [:]
         var folders = UserDefaults.standard.dictionary(forKey: folderKey) as? [String: String] ?? [:]
         let rolls = ((try? context.fetch(FetchDescriptor<RollItem>())) ?? []).filter { $0.deletedAt == nil && $0.status == .imported }
-        let all = rolls.reduce(0) { $0 + ($1.frames ?? []).filter { $0.assetIdentifier != nil }.count }
+        var all = 0
+        for roll in rolls {
+            guard roll.modelContext != nil else { continue }
+            all += (roll.frames ?? []).filter { $0.assetIdentifier != nil }.count
+            await breathe()
+        }
         guard all > 0 else { return "올릴 스캔 사진이 없어요." }
         let root: String
         do { root = try await DriveClient.rootFolder() } catch {
@@ -892,6 +934,8 @@ enum DrivePhotos {
         let pending = await DriveUploader.shared.pendingKeys()
         progress?(0, all, "드라이브 확인 중")
         for roll in rolls {
+            await breathe()
+            guard roll.modelContext != nil, roll.deletedAt == nil else { continue }   // 확인하는 사이 지운 롤
             let frames = (roll.frames ?? []).filter { $0.assetIdentifier != nil }.sorted { $0.index < $1.index }
             guard !frames.isEmpty else { continue }
             total += frames.count
@@ -926,25 +970,31 @@ enum DrivePhotos {
             } catch {
                 return "드라이브 폴더를 확인하지 못했어요. \(error.localizedDescription)"
             }
+            guard roll.modelContext != nil, roll.deletedAt == nil else { continue }
+            let dates = await photoDates(frames.compactMap(\.assetIdentifier))
+            let stamps = await RollImporter.infoStamps(frames: frames, roll: roll)
+            var found: [String: String] = [:]
+            defer { remember(found) }
             for frame in frames {
                 defer { done += 1; progress?(done, all, "") }
+                guard frame.modelContext != nil else { continue }
                 guard let assetID = frame.assetIdentifier else { continue }
                 let key = "\(roll.id.uuidString.lowercased())-\(frame.index)"
                 if pending.contains(key) { queued += 1; continue }   // 이미 iOS가 올리는 중
                 let name = String(format: "%02d.jpg", frame.index)
-                guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetID], options: nil).firstObject else {
+                guard let modified = dates[assetID] else {
                     gone += 1; goneRolls.insert(roll.albumTitle); continue
                 }
-                let modified = asset.modificationDate
                 // 사진 앱 사진이 바뀌었거나, 사진에 쓰는 롤 정보(날짜·장소·카메라·필름·현상소…)가 바뀌면 다시 올린다
-                let info = RollImporter.infoStamp(frame: frame, roll: roll)
+                let info = stamps[frame.index] ?? "0"
                 let stamp = "\(Int(modified?.timeIntervalSince1970 ?? 0))-\(info)"
                 let prev = sent[key]?.components(separatedBy: "|")
                 if let onFile = files[name] {
                     // 드라이브에 이미 있는 사진은 다시 올리지 않는다. 올린 뒤 사진 앱에서 돌리거나 정보를 고친 것만 다시 올린다
                     // (기억이 없거나 다른 기기가 올린 같은 컷이면 그 파일을 내 것으로 기억만 한다)
                     if prev?.first != onFile || prev?.last == stamp {
-                        remember(key, "\(onFile)|\(stamp)")
+                        let now = "\(onFile)|\(stamp)"
+                        if sent[key] != now { found[key] = now }
                         onDrive += 1
                         continue
                     }
@@ -952,7 +1002,7 @@ enum DrivePhotos {
                 progress?(done, all, "\(frame.index)번 컷 사진 꺼내는 중")
                 guard let file = await PhotoLibrary.fileData(assetID: assetID) else { unreadable += 1; continue }
                 // 사진 앱의 날짜·위치를 고쳐도 파일 속 정보는 그대로라, 올릴 때 지금 기록으로 다시 쓴다
-                let data = RollImporter.withCurrentInfo(file.data, frame: frame, roll: roll) ?? file.data
+                let data = await RollImporter.withCurrentInfo(file.data, frame: frame, roll: roll) ?? file.data
                 do {
                     if folder == nil {
                         folder = try await DriveClient.folder(folderName, parent: root)

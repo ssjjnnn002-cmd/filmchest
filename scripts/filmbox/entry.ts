@@ -9,7 +9,7 @@ async function main() {
   await document.fonts.load("italic 900 20px 'FilmBox Archivo'")
   const out: Record<string, string> = {}
   const colors: Record<string, [string, string]> = {}
-  const S = 300
+  const S = 360
   for (const st of films) {
     colors[st.id] = boxPalette(st)
     const seen = new Set<string>()
@@ -20,7 +20,7 @@ async function main() {
       const cv = document.createElement('canvas')
       cv.width = S
       cv.height = boxHeight(S)
-      drawBox(cv.getContext('2d')!, st, S, f, true)
+      drawBox(cv.getContext('2d')!, st, S, f)
       out[`${st.id}-${key(t)}`] = cv.toDataURL('image/png')
     }
   }

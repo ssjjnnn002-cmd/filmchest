@@ -54,6 +54,23 @@ actor CoverLoader {
     }
 }
 
+/// 앱을 켠 뒤 롤마다 컷 기록을 한 번에 읽어 둔다.
+/// 안 읽어 두면 카드가 처음 나타날 때 컷을 하나씩(한 롤에 36번) 읽느라 스크롤이 멈칫한다
+enum FrameWarmer {
+    @MainActor
+    static func run(_ context: ModelContext) async {
+        let rolls = (try? context.fetch(FetchDescriptor<RollItem>(sortBy: [SortDescriptor(\.loadedAt, order: .reverse)]))) ?? []
+        for roll in rolls {
+            guard !Task.isCancelled else { return }
+            guard roll.modelContext != nil, roll.deletedAt == nil else { continue }
+            let id = roll.id
+            let frames = (try? context.fetch(FetchDescriptor<FrameItem>(predicate: #Predicate { $0.roll?.id == id }))) ?? []
+            withExtendedLifetime(frames) { _ = roll.coverFrame }
+            try? await Task.sleep(for: .milliseconds(4))
+        }
+    }
+}
+
 /// 목록에서 롤 대표 사진이 들어갈 자리. 사진이 없는 롤이면 필름 상자 그림
 struct RollCoverImage: View {
     let roll: RollItem
@@ -66,9 +83,10 @@ struct RollCoverImage: View {
         // 이미 줄여 둔 사진이면 첫 프레임부터 바로 보인다
         let image = key.flatMap { k in ThumbCache.get(k) ?? (loaded?.key == k ? loaded?.image : nil) }
         ZStack {
-            Theme.filmBase
+            // 상자 그림 뒤에는 어두운 바탕을 깔지 않는다 (흰 상자의 둥근 모서리에 비친다)
+            if image != nil || (frame != nil && loaded?.key != "none") { Theme.filmBase }
             if let image {
-                Image(cgImage: image).resizable().scaledToFill()
+                Color.clear.overlay { Image(cgImage: image).resizable().scaledToFill() }.clipped()
             } else if frame == nil || loaded?.key == "none" {
                 FilmCanisterView(stock: roll.film, format: roll.format, fill: true)
             }
@@ -91,7 +109,7 @@ struct RollCoverImage: View {
 extension RollItem {
     /// 대표 사진이 바뀌거나 돌리면 달라진다
     func coverCacheKey(_ frame: FrameItem, maxPixel: Int) -> String {
-        "r\(id)|\(frame.persistentModelID.hashValue)|\(frame.index)|\(frame.turns)|\(frames?.count ?? 0)|\(importedAt?.timeIntervalSince1970 ?? 0)|\(maxPixel)"
+        "r\(id)|\(frame.persistentModelID.hashValue)|\(frame.index)|\(frame.turns)|\(frameCount ?? 0)|\(importedAt?.timeIntervalSince1970 ?? 0)|\(maxPixel)"
     }
 
     /// 대표 사진 작은 이미지. 돌려 둔 사진이면 돌린 방향 그대로 (가로 원본을 세로로 세운 경우 등)

@@ -50,7 +50,7 @@ export function RollCard({ roll, onPress, onLongPress }: { roll: Roll; onPress: 
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={450} style={({ pressed }) => ({ flex: 1, minWidth: 0, backgroundColor: c.cell, borderRadius: 18, padding: 10, gap: 8,
       borderWidth: 0.5, borderColor: c.sep, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
-      <View style={{ height: 110, borderRadius: 12, backgroundColor: c.filmBase, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ height: 110, borderRadius: 12, backgroundColor: first ? c.filmBase : undefined, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
         {firstUri ? <Image resizeMethod="resize" source={{ uri: firstUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : <Canister film={rollFilm(roll)} format={format} fill />}
         {roll.favorite ? <Text style={{ position: 'absolute', top: 5, right: 6, color: '#F5B700', fontSize: 13 }}>★</Text> : null}
       </View>

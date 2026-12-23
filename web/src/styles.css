@@ -402,18 +402,14 @@ select.input { appearance: none; -webkit-appearance: none; color: var(--muted); 
 
 /* --- 롤 */
 .roll-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.roll-row img.can { width: 56px; height: 56px; flex-shrink: 0; }
 .roll-row .roll-row-thumb { width: 90px; height: 60px; flex-shrink: 0; border-radius: 10px; object-fit: cover; background: var(--film-base, #1a1a1a); }
-/* 필름통만 있는 줄도 사진 칸과 같은 폭: 글 시작이 맞는다 */
-.roll-row img.can { margin: 0 17px; }
 .roll-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .roll-title b { font-size: 17px; font-weight: 600; }
 .star { color: #f5b700; }
-.roll-card { background: var(--cell); border: 0; border-radius: 18px; padding: 10px; display: grid; gap: 8px; cursor: pointer; text-align: left; min-width: 0; box-shadow: var(--shadow); }
+.roll-card { width: 100%; background: var(--cell); border: 0; border-radius: 18px; padding: 10px; display: grid; gap: 8px; cursor: pointer; text-align: left; min-width: 0; box-shadow: var(--shadow); }
 .roll-card:active { transform: scale(0.98); }
 .roll-card .thumb { height: 110px; border-radius: 12px; background: var(--film-base); overflow: hidden; display: grid; place-items: center; position: relative; }
 .roll-card .thumb img { width: 100%; height: 100%; object-fit: cover; }
-.roll-card .thumb img.can { width: 100%; height: 100%; object-fit: cover; } /* 사진이 없으면 상자 그림을 꽉 채운다 */
 
 .film-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding: 10px; }
 .film-pick { border: 2px solid transparent; border-radius: 16px; background: none; padding: 6px 4px; display: grid; gap: 2px; justify-items: center; cursor: pointer; font-size: 12px; line-height: 1.25; text-align: center; min-width: 0; }
@@ -1457,3 +1453,9 @@ button > .roll-row { flex: 1; }
 .donut-legend { grid-template-columns: minmax(0, 1fr); }
 .segmented button.on, .segmented.slide::before { background: var(--seg-on); }
 .segmented.slide button.on { background: none; }
+
+/* --- 필름 상자 그림: 늘 칸보다 조금 크게 놓고 칸에서 자른다 */
+.film-art { display: block; position: relative; overflow: hidden; flex-shrink: 0; }
+.film-art > img { position: absolute; left: -2%; top: -2%; width: 104% !important; height: 104% !important; max-width: none; max-height: none !important; object-fit: cover; border-radius: 0; }
+.film-art.line::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 .5px rgb(0 0 0 / .12); }
+.roll-card .thumb:has(> .film-art) { background: none; } /* 흰 상자 모서리에 어두운 바탕이 비치지 않게 */

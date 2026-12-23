@@ -268,20 +268,17 @@ function paint(ctx: Ctx, b: Box) {
   return boldWide(ctx, b, bg, '#ffffff', /F5F5F2|FFFFFF/i.test(s.bandText) && bg === s.band ? '#ffffff' : s.bandText === bg ? '#ffffff' : s.bandText)
 }
 
-/** 상자 정면 (가로 1.6 : 1). 정사각 칸(S×S) 가운데에 그린다. crop이면 칸이 상자 크기(S × boxHeight(S))라 여백 없이 꽉 채운다 */
-export const boxHeight = (S: number) => Math.round(S * 0.96 / 1.6 + S * 0.025)
-export function drawBox(ctx: Ctx, st: FilmStock, S: number, format = '135', crop = false) {
-  const w = S * (crop ? 0.97 : 0.94), h = w / 1.6
-  const x = crop ? S * 0.005 : (S - w) / 2, y = crop ? S * 0.005 : (S - h) / 2
-  const fmt = boxFormatText(format)
-  ctx.fillStyle = 'rgba(0,0,0,0.14)'
-  ctx.beginPath(); ctx.roundRect(x + S * 0.01, y + S * 0.012, w, h, S * 0.008); ctx.fill()
-  ctx.save()
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, S * 0.008); ctx.clip()
-  paint(ctx, { x, y, w, h, st, fmt })
-  ctx.restore()
-  ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = S * 0.003
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, S * 0.008); ctx.stroke()
+/** 상자 정면 (가로 1.6 : 1). 여백·그림자·둥근 모서리 없이 끝까지 칠한다: 모서리는 보여 주는 칸에서 자른다 (안 그러면 칸 안에 틈이 보인다) */
+export const boxHeight = (S: number) => Math.round(S / 1.6)
+export function drawBox(ctx: Ctx, st: FilmStock, S: number, format = '135') {
+  // 둘레에 여분을 두고 가장자리 색을 끝까지 늘인다 (인쇄물의 재단 여백): 칸에서 조금 잘려도 글자는 안 잘린다
+  const H = boxHeight(S), bx = Math.round(S * 0.045), by = Math.round(H * 0.045), w = S - bx * 2, h = H - by * 2
+  paint(ctx, { x: bx, y: by, w, h, st, fmt: boxFormatText(format) })
+  const c = ctx.canvas
+  ctx.drawImage(c, bx + 1, by, 1, h, 0, by, bx + 1, h)
+  ctx.drawImage(c, S - bx - 2, by, 1, h, S - bx - 1, by, bx + 1, h)
+  ctx.drawImage(c, 0, by + 1, S, 1, 0, 0, S, by + 1)
+  ctx.drawImage(c, 0, H - by - 2, S, 1, 0, H - by - 1, S, by + 1)
 }
 
 /** 상자의 큰 두 색 [바탕, 띠] — 상세 기록 화면 필름통 라벨을 상자와 비슷하게 칠할 때 쓴다 */

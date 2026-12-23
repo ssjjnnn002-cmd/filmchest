@@ -19,7 +19,7 @@ export function boxFontLoaded() {
 }
 
 export function paintCanister(ctx: CanvasRenderingContext2D, stock: FilmStock, format: FilmFormat, size: number) {
-  drawBox(ctx, stock, size, format, true)
+  drawBox(ctx, stock, size, format)
 }
 
 export function canisterURL(stock: FilmStock, format: FilmFormat = '135', size = 360): string {

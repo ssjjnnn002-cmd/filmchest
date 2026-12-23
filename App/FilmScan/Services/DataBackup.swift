@@ -63,7 +63,14 @@ enum DataBackup {
         var id: UUID; var name: String; var memo: String?; var colorIndex: Int; var isArchived: Bool; var createdAt: Date; var rollIDs: [UUID]
     }
 
+    /// 화면을 멈추지 않고: 저장된 기록을 따로 열어 뒤에서 읽는다 (저장 안 된 수정이 있으면 화면 쪽 기록 그대로)
     @MainActor
+    static func dataQuietly(from context: ModelContext) async throws -> Data {
+        if context.hasChanges { return try data(from: context) }
+        let container = context.container
+        return try await Task.detached(priority: .utility) { try data(from: ModelContext(container)) }.value
+    }
+
     static func data(from context: ModelContext) throws -> Data {
         func all<T: PersistentModel>(_ t: T.Type) -> [T] { (try? context.fetch(FetchDescriptor<T>())) ?? [] }
         var f = File()
@@ -305,8 +312,19 @@ enum AutoBackup {
     /// force가 아니면 지난번과 내용이 같을 때 올리지 않는다 (같은 파일에 덮어쓰기)
     @MainActor @discardableResult
     static func run(_ context: ModelContext, force: Bool = false) throws -> URL? {
+        guard folder() != nil else { return nil }
+        return try write(DataBackup.data(from: context), force: force)
+    }
+
+    /// 스스로 백업할 때: 화면을 멈추지 않고 뒤에서 (바뀐 게 없으면 쓰지 않는다)
+    @MainActor
+    static func runQuietly(_ context: ModelContext) async {
+        guard folder() != nil, let data = try? await DataBackup.dataQuietly(from: context) else { return }
+        await Task.detached(priority: .utility) { _ = try? write(data, force: false) }.value
+    }
+
+    private static func write(_ data: Data, force: Bool) throws -> URL? {
         guard let dir = folder() else { return nil }
-        let data = try DataBackup.data(from: context)
         let body = String(decoding: data, as: UTF8.self).replacingOccurrences(of: #""savedAt":"[^"]*",?"#, with: "", options: .regularExpression)
         let key = SHA256.hash(data: Data(body.utf8)).map { String(format: "%02x", $0) }.joined()
         if !force, key == UserDefaults.standard.string(forKey: "filmscan.backupKey") {

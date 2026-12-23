@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { subscribeWork } from '../core/work'
 import { pushOverlay } from '../backStack'
 import { lastTap, tick } from '../motion'
@@ -637,19 +637,32 @@ export function WorkBanner() {
 
 // --- 그림
 
-export function Canister({ film, format = '135', size = 48, className, cover, thumb }: {
+export function Canister({ film, format = '135', size = 48, className, cover, fill, thumb }: {
   film?: FilmStock; format?: FilmFormat; size?: number; className?: string
   /** 썸네일처럼 칸 너비에 꽉 채운다 (상자 비율 1.6 : 1) */
   cover?: boolean
+  /** 부모가 정한 칸을 빈틈 없이 채운다 (롤 카드 썸네일) */
+  fill?: boolean
   /** 목록 썸네일 [너비, 높이]: 그 칸을 꽉 채운다 */
   thumb?: [number, number]
 }) {
   const font = useSyncExternalStore(onBoxFont, boxFontVersion)
   const url = useMemo(() => (film ? canisterURL(film, format) : undefined), [film, format, font])
-  if (url && cover) return <img src={url} alt={filmDisplayName(film)} className={className} style={{ display: 'block', width: '100%', aspectRatio: '1.6', objectFit: 'cover', borderRadius: 8 }} />
-  if (url && thumb) return <img src={url} alt={filmDisplayName(film)} className={className} style={{ display: 'block', width: thumb[0], height: thumb[1], flexShrink: 0, objectFit: 'cover', borderRadius: thumb[0] > 70 ? 10 : 6 }} />
+  const name = filmDisplayName(film)
+  if (url && fill) return <BoxArt url={url} name={name} className={className} style={{ width: '100%', height: '100%' }} />
+  if (url && cover) return <BoxArt url={url} name={name} className={className} style={{ width: '100%', aspectRatio: '1.6', borderRadius: 8 }} />
+  if (url && thumb) return <BoxArt url={url} name={name} className={className} style={{ width: thumb[0], height: thumb[1], borderRadius: thumb[0] > 70 ? 10 : 6 }} />
   if (!url) return <div style={{ width: size, height: size, display: 'grid', placeItems: 'center', color: 'var(--muted)' }}><Icon name="film" size={size * 0.6} /></div>
-  return <img src={url} width={size} height={size} alt={filmDisplayName(film)} className={className} style={{ objectFit: 'contain' }} />
+  return (
+    <span className={className} style={{ width: size, height: size, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+      <BoxArt url={url} name={name} line style={{ width: size, height: size / 1.6, borderRadius: Math.max(1.5, size * 0.045) }} />
+    </span>
+  )
+}
+
+/** 필름 상자 그림: 칸보다 조금 크게 놓고 칸 모양으로 자른다 (화면 배율이 달라도 가장자리에 틈이 안 보인다) */
+function BoxArt({ url, name, className, style, line }: { url: string; name?: string; className?: string; style: CSSProperties; line?: boolean }) {
+  return <span className={`film-art${line ? ' line' : ''}${className ? ` ${className}` : ''}`} style={style}><img src={url} alt={name} decoding="async" /></span>
 }
 
 export function useObjectURL(blob?: Blob) {

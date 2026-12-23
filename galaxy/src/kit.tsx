@@ -369,17 +369,19 @@ export function Canister({ film, format = '135', size = 48, cover, fill, thumb }
 /** 필름 상자 그림을 칸 모양대로 놓는다 (미리 그린 것·직접 만든 필름 모두 같게) */
 function BoxImage({ src, name, size, cover, fill, thumb }: { src?: ImageSourcePropType; name: string; size: number; cover?: boolean; fill?: boolean; thumb?: [number, number] }) {
   const c = useTheme()
-  if (thumb) return <Image source={src} resizeMode="cover" fadeDuration={0} style={{ width: thumb[0], height: thumb[1], borderRadius: thumb[0] > 70 ? 10 : 6, backgroundColor: src ? undefined : c.fill }} accessibilityLabel={name} />
-  // 칸 너비에 맞춘 틀 안에 꽉 채운다 (그림 크기대로 커져 칸 밖으로 넘치지 않게).
-  // 흰 상자(HP5 등)가 흰 카드에 묻혀 칸보다 작아 보이지 않게 테두리를 둔다.
-  if (cover || fill) return (
-    <View style={fill
-      ? { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }
-      : { alignSelf: 'stretch', aspectRatio: 1.6, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(0,0,0,0.14)' }}>
-      {src ? <Image source={src} resizeMode="cover" fadeDuration={0} style={{ width: '100%', height: '100%' }} accessibilityLabel={name} /> : null}
+  // 칸보다 조금 크게 놓고 칸에서 자른다: 화면 배율이 달라도 가장자리에 틈이 안 보인다 (웹·아이폰과 같음)
+  const art = src ? <Image source={src} resizeMode="cover" fadeDuration={0} style={{ position: 'absolute', left: '-2%', top: '-2%', width: '104%', height: '104%' }} accessibilityLabel={name} /> : null
+  if (thumb) return <View style={{ width: thumb[0], height: thumb[1], borderRadius: thumb[0] > 70 ? 10 : 6, overflow: 'hidden', backgroundColor: src ? undefined : c.fill }}>{art}</View>
+  if (fill) return <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden' }}>{art}</View>
+  if (cover) return <View style={{ alignSelf: 'stretch', aspectRatio: 1.6, borderRadius: 8, overflow: 'hidden' }}>{art}</View>
+  return (
+    <View style={{ width: size, height: size, justifyContent: 'center' }}>
+      <View style={{ width: size, height: size / 1.6, borderRadius: Math.max(1.5, size * 0.045), overflow: 'hidden' }}>
+        {art}
+        <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: Math.max(1.5, size * 0.045), borderWidth: 0.5, borderColor: 'rgba(0,0,0,0.12)' }} />
+      </View>
     </View>
   )
-  return src ? <Image source={src} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size }} accessibilityLabel={name} /> : <View style={{ width: size, height: size }} />
 }
 
 // 직접 추가한 필름: 웹 canister.ts로 그린 그림

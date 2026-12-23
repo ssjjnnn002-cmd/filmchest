@@ -333,15 +333,27 @@ final class RollItem {
 
     /// 보관함 썸네일 컷: 정해 둔 컷, 없으면 첫 장. 목록에서 카드마다 부르므로 정렬하지 않고 한 번만 훑는다
     var coverFrame: FrameItem? {
+        let want = coverFrameIndex, stamp = importedAt, count = frameCount
+        // 스크롤할 때마다 컷을 모두 꺼내지 않게 찾은 컷을 기억한다 (롤이나 그 컷이 바뀌면 다시 찾는다)
+        if Thread.isMainThread, let m = CoverMemo.found[persistentModelID], m.want == want, m.stamp == stamp, m.count == count,
+           !m.frame.isDeleted, let c = m.frame.modelContext, c === modelContext, m.frame.index == m.index { return m.frame }
         guard let frames, !frames.isEmpty else { return nil }
-        let want = coverFrameIndex
         var first: FrameItem?, low = Int.max
         for f in frames {
             let i = f.index
-            if i == want { return f }
+            if i == want { first = f; low = i; break }
             if i < low { low = i; first = f }
         }
+        if Thread.isMainThread, let first, low == want ?? 1 {
+            CoverMemo.found[persistentModelID] = .init(want: want, stamp: stamp, count: count, index: low, frame: first)
+        }
         return first
+    }
+
+    /// 화면 스레드에서만 쓴다
+    private enum CoverMemo {
+        struct Hit { let want: Int?, stamp: Date?, count: Int?, index: Int, frame: FrameItem }
+        nonisolated(unsafe) static var found: [PersistentIdentifier: Hit] = [:]
     }
     /// 날짜 순서 (가장 이른 날·늦은 날을 볼 때)
     var sortedDays: [ShootingDay] { shootingDays.sorted { $0.startedAt < $1.startedAt } }

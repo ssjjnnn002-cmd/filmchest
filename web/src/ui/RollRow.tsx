@@ -33,7 +33,7 @@ export function RollCard({ roll, onClick }: { roll: Roll; onClick: () => void })
   return (
     <button className="roll-card" ref={ref} onClick={onClick}>
       <div className="thumb">
-        {url ? <img src={url} alt="" decoding="async" /> : loading ? null : <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} cover className="can" />}
+        {url ? <img src={url} alt="" decoding="async" /> : loading ? null : <Canister film={rollFilm(roll)} format={rollCameraFormat(camera, roll)} fill />}
         {roll.favorite && <span className="heart star">★</span>}
       </div>
       <div className="roll-card-text">

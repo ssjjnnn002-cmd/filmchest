@@ -36,7 +36,7 @@ struct RootView: View {
             // 스크롤 중이면 멈춘 뒤에 올린다 (뒤로 갈 때는 기다리지 않는다)
             while !keepAwake, !Task.isCancelled, RunLoop.main.currentMode == .tracking { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled, !Store.isSample else { return }
-            _ = try? AutoBackup.run(context)
+            await AutoBackup.runQuietly(context)
             guard GoogleAuth.isConnected else { return }
             try? await DriveSync.push(context)
             await DrivePhotos.sync(context)
@@ -138,6 +138,7 @@ struct RootView: View {
         .overlay { if let fetching = router.fetching { FetchingOverlay(state: fetching) } }
         // 개발자 모드 샘플 기록: 비어 있으면 채우고, 화면 위에 '샘플' 표시
         .task { await SampleSeed.fillIfEmpty(context) }
+        .task { await FrameWarmer.run(context) }
         .overlay(alignment: .top) {
             if Store.isSample {
                 Text("샘플").font(.caption2.weight(.bold)).foregroundStyle(.white)
