@@ -14,6 +14,8 @@ export interface PageScroll {
   saved: Map<string, number>
   toTop: Set<() => void>
 }
+/** 창 안에서 옆으로 넘어온 화면이면 큰 제목 없이 가운데 작은 제목 (웹 EmbeddedPage와 같음) */
+export const EmbeddedPage = createContext(false)
 export const PageScrollContext = createContext<PageScroll | null>(null)
 
 /** .glass-btn */
@@ -54,7 +56,7 @@ export function GlassGroup({ items }: { items: { icon: string; label: string; on
 }
 
 /** 화면 하나: 머리 + 스크롤 내용. 내용 좌우 16 여백, 아래는 탭바 자리. */
-export function Page({ title, onBack, left, actions, large = true, children, footer, scrollRef, onScrollY, overlay }: {
+export function Page({ title, onBack, left, actions, large: wantLarge = true, children, footer, scrollRef, onScrollY, overlay }: {
   title: string; onBack?: () => void; left?: ReactNode; actions?: ReactNode; large?: boolean; children: ReactNode; footer?: ReactNode
   /** 화면이 직접 스크롤을 옮길 때 (롤 보관함 전체 보기의 날짜 막대) */
   scrollRef?: RefObject<ScrollView | null>
@@ -63,8 +65,12 @@ export function Page({ title, onBack, left, actions, large = true, children, foo
   overlay?: ReactNode
 }) {
   const c = useTheme()
-  const insets = useSafeAreaInsets()
-  const scroll = useContext(PageScrollContext)
+  const embedded = useContext(EmbeddedPage)
+  const large = wantLarge && !embedded
+  const safe = useSafeAreaInsets()
+  const insets = embedded ? { ...safe, top: 10 } : safe
+  const pageScroll = useContext(PageScrollContext)
+  const scroll = embedded ? null : pageScroll
   const own = useRef<ScrollView>(null)
   const ref = (scrollRef ?? own) as RefObject<ScrollView>
   useScrollFocusedField(ref)

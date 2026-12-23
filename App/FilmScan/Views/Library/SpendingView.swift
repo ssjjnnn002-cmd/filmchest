@@ -72,6 +72,8 @@ struct SpendingView: View {
             gearSection("액세서리", accessories.map { ($0.id, "\($0.kindName) · \($0.name)", $0.price) })
             gearSection("필름", lots.map { ($0.id, "\($0.title) · \($0.count)롤", $0.price) })
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.paper)
         .navigationTitle("장비에 쓴 돈")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

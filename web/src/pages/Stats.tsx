@@ -1,13 +1,14 @@
 import { useState } from 'react'
-import { useNav } from '../App'
+import { NavContext, useNav } from '../App'
+import { RollDetail } from './RollDetail'
 import { getPref, setPref } from '../platform'
 import { RollRow } from '../ui/RollRow'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, frameCounts, kept } from '../db'
-import { Canister, Icon, PickMenu, Sheet, fmtDay, rollFilmName, toInputDate } from '../ui/common'
+import { Canister, EmbeddedPage, Icon, PickMenu, Sheet, fmtDay, rollFilmName, toInputDate } from '../ui/common'
 import { filmById } from '../core/films'
 import { groupedNumber, priceText, priceValue, type Roll } from '../core/types'
-import { avgDaysText, bucketUnit, buckets, colorSplit, periodRange, rollStartOf, statsPeriodName, topCounts, unitName, type Bucket, type StatsPeriod } from '../core/stats'
+import { avgDaysText, bucketUnit, buckets, colorSplit, donutPath, labelStep, periodRange, rollStartOf, statsPeriodName, topCounts, unitName, type Bucket, type BucketUnit, type StatsPeriod } from '../core/stats'
 import { Spending } from './Spending'
 import { gearStats } from '../core/gearStats'
 
@@ -26,6 +27,7 @@ export function Stats({ onClose }: { onClose: () => void }) {
   const [custom, setCustomS] = useState<[number, number]>(() => [Number(getPref('statsFrom', '0')) || Date.now() - 89 * 86_400_000, Number(getPref('statsTo', '0')) || Date.now()])
   const setCustom = (v: [number, number]) => { setCustomS(v); setPref('statsFrom', String(v[0])); setPref('statsTo', String(v[1])); setSelected(undefined) }
   const [spending, setSpending] = useState(false)
+  const [openRoll, setOpenRoll] = useState<string>()
   const [tab, setTabS] = useState<StatsTab>((getPref('statsTab', 'overview') as StatsTab) || 'overview')
   const setTab = (t: StatsTab) => { setTabS(t); setPref('statsTab', t) }
   const cameraName = (id?: string, brand?: string, model?: string) => {
@@ -57,7 +59,8 @@ export function Stats({ onClose }: { onClose: () => void }) {
   const tabIndex = STATS_TABS.findIndex(([k]) => k === tab)
 
   return (
-    <Sheet title="통계" onClose={onClose} left={<span />} right={<button className="btn ghost" onClick={onClose}><b>완료</b></button>}>
+    <Sheet title="통계" onClose={onClose}>
+      <div className="ios-form">
       <div className="stats-tabs">
         <div className="segmented slide" role="tablist" aria-label="보기" style={{ '--i': tabIndex, '--n': STATS_TABS.length } as React.CSSProperties}>
           {STATS_TABS.map(([k, name]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{name}</button>)}
@@ -67,7 +70,7 @@ export function Stats({ onClose }: { onClose: () => void }) {
         <div className="group">
           {/* 아이폰 메뉴와 같은 모양 */}
           <div className="row static"><span className="grow">기간</span>
-            <PickMenu label="기간" align="right" className="pick-trigger" trigger={<>{statsPeriodName[period]} <Icon name="chevDown" size={14} /></>}
+            <PickMenu label="기간" align="right" className="pick-trigger" trigger={<>{statsPeriodName[period]}<Icon name="chevUpDown" size={24} /></>}
               sections={[{ value: period, options: (Object.keys(statsPeriodName) as StatsPeriod[]).map((p) => [p, statsPeriodName[p]]), onPick: (v) => setPeriod(v as StatsPeriod) }]} /></div>
           {period === 'custom' && (
             <>
@@ -90,15 +93,17 @@ export function Stats({ onClose }: { onClose: () => void }) {
           </div>
           <div className="section">
             <h2>롤 · {unitName[unit]}별</h2>
-            <BarChart bars={bars} selected={selected} onPick={(k) => setSelected(selected === k ? undefined : k)} />
-            {picked && (
-              <div className="group" style={{ marginTop: 8 }}>
-                <div className="row static"><span className="grow"><b>{picked.title}</b><div className="sub">{picked.rolls.length}롤 · 사진 {framesOf(picked.rolls)}장</div></span></div>
-                {[...picked.rolls].sort((a, b) => rollStartOf(a) - rollStartOf(b)).map((r) => (
-                  <button key={r.id} className="row" onClick={() => { onClose(); nav.showRoll(r.id) }}><RollRow roll={r} /><Icon name="chev" size={18} /></button>
-                ))}
-              </div>
-            )}
+            <div className="group">
+              <BarChart bars={bars} unit={unit} selected={selected} onPick={(k) => setSelected(selected === k ? undefined : k)} />
+              {picked && (
+                <div className="picked" key={picked.key}>
+                  <div className="picked-head"><b>{picked.title}</b><span>{picked.rolls.length}롤 · 사진 {framesOf(picked.rolls)}장</span></div>
+                  {[...picked.rolls].sort((a, b) => rollStartOf(a) - rollStartOf(b)).map((r) => (
+                    <button key={r.id} className="row" onClick={() => setOpenRoll(r.id)}><RollRow roll={r} /><Icon name="chev" size={18} /></button>
+                  ))}
+                </div>
+              )}
+            </div>
             <p className="footnote">{picked ? '다른 막대를 누르거나, 같은 막대를 다시 누르면 닫혀요.' : '막대를 누르면 그때 찍은 롤을 볼 수 있어요.'}</p>
           </div>
           {rolls.length > 0 && (
@@ -107,13 +112,13 @@ export function Stats({ onClose }: { onClose: () => void }) {
                 <h2>컬러 · 흑백</h2>
                 <div className="group stat-card">
                   <Donut slices={[{ name: '컬러', value: split.color }, { name: '흑백', value: split.bw }].filter((x) => x.value > 0)}
-                    colors={['var(--safelight)', 'var(--chart-gray)']} center={String(rolls.length)} centerLabel="롤" valueText={(v) => `${v}롤`} />
+                    colors={['var(--safelight)', 'var(--chart-gray2)']} center={String(rolls.length)} centerLabel="롤" valueText={(v) => `${v}롤`} />
                 </div>
               </div>
               <div className="section">
                 <h2>가장 많이 쓴</h2>
                 <div className="group">
-                  {films[0] && <Best kind="필름" name={films[0].name} value={`${films[0].count}롤`} icon={films[0].film && <Canister film={films[0].film} size={30} />} />}
+                  {films[0] && <Best kind="필름" name={films[0].name} value={`${films[0].count}롤`} icon={films[0].film && <Canister film={films[0].film} size={28} />} />}
                   {camCounts[0] && <Best kind="카메라" name={camCounts[0][0]} value={`${camCounts[0][1]}롤`} />}
                   {lensCounts[0] && <Best kind="렌즈" name={lensCounts[0][0]} value={`${lensCounts[0][1]}롤`} />}
                 </div>
@@ -160,7 +165,16 @@ export function Stats({ onClose }: { onClose: () => void }) {
           <PerRoll rows={g.perRoll} />
         </>
       )}
+      </div>
       {spending && <Spending onClose={() => setSpending(false)} />}
+      {openRoll && (
+        // 아이폰처럼 이 창 안에서 옆으로 넘어간다. 뒤로 가면 통계로 돌아온다
+        <Sheet title="롤" bare push onClose={() => setOpenRoll(undefined)}>
+          <NavContext.Provider value={{ ...nav, pop: () => setOpenRoll(undefined), setTab: () => setOpenRoll(undefined), toPending: (id) => { onClose(); nav.toPending(id) } }}>
+            <EmbeddedPage.Provider value><RollDetail id={openRoll} /></EmbeddedPage.Provider>
+          </NavContext.Provider>
+        </Sheet>
+      )}
     </Sheet>
   )
 }
@@ -180,19 +194,16 @@ function fold(pairs: [string, number][], keep = 4): Slice[] {
 /** 도넛 + 오른쪽 범례(이름 · 값 · %) */
 function Donut({ slices, center, centerLabel, valueText, colors = PALETTE }: { slices: Slice[]; center: string; centerLabel: string; valueText: (v: number) => string; colors?: string[] }) {
   const total = Math.max(1, slices.reduce((n, s) => n + s.value, 0))
-  const r = 47, C = 2 * Math.PI * r, gap = slices.length > 1 ? 2.2 : 0
   const color = (i: number) => (slices[i].name === '그 밖' ? 'var(--chart-gray)' : colors[i % colors.length])
   let at = 0
   return (
     <div className="donut-wrap">
       <div className="donut" role="img" aria-label={slices.map((s) => `${s.name} ${valueText(s.value)}`).join(', ')}>
-        <svg viewBox="0 0 120 120">
+        <svg viewBox="0 0 118 118">
           {slices.map((s, i) => {
-            const len = (s.value / total) * C
-            const el = <circle key={s.name} cx="60" cy="60" r={r} fill="none" stroke={color(i)} strokeWidth="17"
-              strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-at} transform="rotate(-90 60 60)" />
-            at += len
-            return el
+            const from = at / total
+            at += s.value
+            return <path key={s.name} fill={color(i)} d={donutPath(from, at / total)} />
           })}
         </svg>
         <span className="donut-center"><b>{center}</b><small>{centerLabel}</small></span>
@@ -213,21 +224,21 @@ function Cloud({ title, unit, items }: { title: string; unit: string; items: [st
   return (
     <div className="section">
       <h2>{title}</h2>
-      <div className="group stat-card tag-cloud">
+      <div className="group stat-card cloud-card"><div className="tag-cloud">
         {items.map(([name, n], i) => (
           <span key={name} className={i === 0 ? 'top' : ''} style={{ fontSize: 13 + 9 * (hi > lo ? (n - lo) / (hi - lo) : 1) }}>{name}<small>{n}{unit}</small></span>
         ))}
-      </div>
+      </div></div>
     </div>
   )
 }
 
 function Best({ kind, name, value, icon }: { kind: string; name: string; value: string; icon?: React.ReactNode }) {
   return (
-    <div className="row static" style={{ gap: 12 }}>
+    <div className={`row static best-row ${icon ? 'has-icon' : ''}`}>
       {icon}
       <span className="grow" style={{ minWidth: 0 }}><span className="sub" style={{ display: 'block', fontSize: 12 }}>{kind}</span><span className="truncate" style={{ display: 'block' }}>{name}</span></span>
-      <b style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</b>
+      <b>{value}</b>
     </div>
   )
 }
@@ -271,7 +282,7 @@ function PerRoll({ rows }: { rows: { name: string; cost: number; rolls: number }
         {rows.map((r) => (
           <div key={r.name} className="cost-row">
             <span className="truncate">{r.name}</span>
-            <span className="cost-track"><span style={{ width: `${(r.cost / max) * 100}%` }} /><b>{priceText(r.cost)} · {r.rolls}롤</b></span>
+            <span className="cost-track"><span style={{ width: `${(r.cost / max) * 46}%` }} /><b>{priceText(r.cost)} · {r.rolls}롤</b></span>
           </div>
         ))}
       </div>
@@ -296,12 +307,12 @@ export function StatsPreview() {
     <div className="stats-preview">
       <div className="stats-preview-head"><b>{rolls.length}</b><span className="sub">롤 · 최근 12달</span><span className="grow" /><b className="small">사진 {groupedNumber(photos)}장</b></div>
       <div className="mini-bars" role="img" aria-label={bars.map((b) => `${b.title} ${b.rolls.length}롤`).join(', ')}>
-        {bars.map((b) => <div key={b.key} className={b.rolls.length ? 'on' : ''} style={{ height: Math.max(3, Math.round((b.rolls.length / max) * 54)) }} />)}
+        {bars.map((b) => <div key={b.key} className={b.rolls.length ? 'on' : ''} style={{ height: `${(b.rolls.length / max) * 100}%` }} />)}
       </div>
-      <div className="mini-labels">{bars.map((b, i) => <div key={b.key}>{i % 3 === 0 ? b.label : ''}</div>)}</div>
+      <div className="mini-labels">{bars.filter((_, i) => i % 3 === 0).map((b) => <div key={b.key}>{b.label}</div>)}</div>
       {topRoll && (
         <div className="stats-preview-foot">
-          {filmById(top[0]) && <Canister film={filmById(top[0])!} size={20} />}
+          {filmById(top[0]) && <Canister film={filmById(top[0])!} size={18} />}
           <span className="sub grow">가장 많이 쓴 필름</span><b className="small truncate">{rollFilmName(topRoll)}</b>
         </div>
       )}
@@ -326,17 +337,17 @@ function SpendingCard({ period, range, kinds, onMore }: {
   return (
     <div className="section">
       <h2>장비에 쓴 돈</h2>
-      <div className="group stat-card">
+      <div className="group">
+        <div className="spend-card">
         <span className="sub">여태까지</span>
-        <b style={{ display: 'block', fontSize: 30, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{priceText(total)}</b>
-        {period !== 'all' && <div style={{ color: 'var(--safelight)', fontWeight: 600 }}>{statsPeriodName[period]} 구입 {priceText(inPeriod)}</div>}
+        <b className="spend-total">{priceText(total)}</b>
+        {period !== 'all' && <div className="spend-period">{statsPeriodName[period]} 구입 {priceText(inPeriod)}</div>}
         {total > 0 && (() => {
           const top = sums.reduce((a, b) => (b.total > a.total ? b : a))
-          return <div style={{ marginTop: 12 }}><Donut slices={sums.map((x) => ({ name: x.name, value: x.total })).filter((x) => x.value > 0)}
+          return <div className="spend-donut"><Donut slices={sums.map((x) => ({ name: x.name, value: x.total })).filter((x) => x.value > 0)}
             center={`${Math.round((top.total / total) * 100)}%`} centerLabel={top.name} valueText={priceText} /></div>
         })()}
-      </div>
-      <div className="group" style={{ marginTop: 8 }}>
+        </div>
         <button className="row" onClick={onMore}><span className="grow">장비별 · 카메라 조합 자세히</span><Icon name="chev" size={18} /></button>
       </div>
       <p className="footnote">구입 금액을 적은 것만 더해요. 기간 구입은 구입일을 적은 것만이에요.</p>
@@ -386,26 +397,25 @@ function Tile({ label, value }: { label: string; value: number }) {
 }
 
 /** 기간 막대 (한 가지 색). 누르면 그 막대를 고른다. 가장 많은 막대(또는 고른 막대)에만 숫자 */
-function BarChart({ bars, selected, onPick }: { bars: Bucket[]; selected?: string; onPick: (key: string) => void }) {
+function BarChart({ bars, unit, selected, onPick }: { bars: Bucket[]; unit: BucketUnit; selected?: string; onPick: (key: string) => void }) {
   const max = Math.max(1, ...bars.map((m) => m.rolls.length))
   const peak = bars.reduce((a, b) => (b.rolls.length > a.rolls.length ? b : a), bars[0])
-  const every = Math.max(1, Math.ceil(bars.length / 7))
+  const labelled = selected ? bars.find((b) => b.key === selected) : peak
+  // 숫자가 가장 높은 막대 위에 붙으면 그만큼 낮춘다
+  const full = labelled && labelled.rolls.length === max ? 114 : 128
+  const step = labelStep(unit, bars.length)
   return (
-    <div className="group stat-card">
-      <div className="month-chart" style={{ gridTemplateColumns: `repeat(${bars.length}, 1fr)` }} role="img" aria-label={bars.map((m) => `${m.title} ${m.rolls.length}롤`).join(', ')}>
-        {bars.map((m) => {
-          const on = selected === m.key
-          return (
-            <button key={m.key} type="button" className="month-col" title={`${m.title} · ${m.rolls.length}롤`} onClick={() => onPick(m.key)}
-              style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }}>
-              <span className="month-value">{(on || (!selected && m === peak)) && m.rolls.length > 0 ? m.rolls.length : ''}</span>
-              <span className="month-bar" style={{ height: `${(m.rolls.length / max) * 100}%`, opacity: selected && !on ? 0.35 : 1 }} />
-            </button>
-          )
-        })}
+    <div className="bar-chart">
+      <div className="bar-plot" role="img" aria-label={bars.map((m) => `${m.title} ${m.rolls.length}롤`).join(', ')}>
+        {bars.map((m) => (
+          <button key={m.key} type="button" title={`${m.title} · ${m.rolls.length}롤`} onClick={() => onPick(m.key)}>
+            {m === labelled && m.rolls.length > 0 && <b>{m.rolls.length}</b>}
+            <span style={{ height: (m.rolls.length / max) * full, opacity: selected && selected !== m.key ? 0.35 : 1 }} />
+          </button>
+        ))}
       </div>
-      <div className="month-labels" style={{ gridTemplateColumns: `repeat(${bars.length}, 1fr)` }}>
-        {bars.map((m, i) => <span key={m.key}>{i % every === 0 ? m.label : ''}</span>)}
+      <div className="bar-labels">
+        {bars.filter((_, i) => i % step === 0).map((m, i) => <span key={m.key} style={{ flex: Math.min(step, bars.length - i * step) }}>{m.label}</span>)}
       </div>
     </div>
   )
@@ -417,8 +427,8 @@ function RankBars({ title, unit, items }: { title: string; unit: string; items: 
   return (
     <div className="section">
       <h2>{title}</h2>
-      <div className="group stat-card">
-        {items.length === 0 ? <span className="sub">기록이 없어요</span> : items.map((item) => (
+      <div className="group rank-card">
+        {items.length === 0 ? <div className="row static"><span className="value">기록이 없어요</span></div> : items.map((item) => (
           <div key={item.name} className="rank-row" title={`${item.name} · ${item.count}${unit}`}>
             {item.icon && <span className="rank-icon">{item.icon}</span>}
             <span className="rank-main">

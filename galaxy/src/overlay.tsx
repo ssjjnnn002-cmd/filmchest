@@ -197,17 +197,21 @@ export function FullModal({ children, ...rest }: { children: ReactNode; visible?
 }
 
 /** 아이폰에서 작은 제목(가운데)으로 뜨는 창들. 나머지는 왼쪽 큰 제목 (웹 common.tsx와 같음) */
-const inlineTitles = /^(스캔 불러오기|스캔 가져오기|통계와 기록|백업|클라우드 백업|개인정보|필름함 시작하기|구글로 로그인|밀착|프레임|컷 기록|필터|필름 · 컷|촬영 시간|카메라 ISO|렌즈$|장소$|개발자 모드|사진 \d|기존 롤|주소가|기록 옮기기|예전)/
+const inlineTitles = /^(스캔 불러오기|스캔 가져오기|통계|장비에 쓴 돈|백업|클라우드 백업|개인정보|필름함 시작하기|구글로 로그인|밀착|프레임|컷 기록|필터|필름 · 컷|촬영 시간|카메라 ISO|렌즈$|장소$|개발자 모드|사진 \d|기존 롤|주소가|기록 옮기기|예전)/
 /** 아이폰에서 창 안에서 옆으로 넘어가는 화면 (뒤로 버튼) */
-const pushTitles = /^(통계와 기록|백업 및 복구|클라우드 백업|개인정보 처리방침|노출계 시험|장비에 쓴 돈)$/
+const pushTitles = /^(통계|백업 및 복구|클라우드 백업|개인정보 처리방침|노출계 시험|장비에 쓴 돈)$/
 /** 아이폰에서 화면 절반만 올라오는 창들 */
 const halfTitles = /^(밀착 인화지로 만들기|프레임 만들기|필름 유통기한|필터|카메라 ISO|렌즈$|촬영 시간|롤 제목|개발자 모드)/
 
 /** 아래에서 올라오는 창. page면 화면을 꽉 채운다. */
-export function Sheet({ title, onClose, left, right, children, page, push: pushProp, scroll = true }: {
+export function Sheet({ title, onClose, left, right, children, page, push: pushProp, scroll = true, fixed, bare }: {
   title: string; onClose: () => void; left?: ReactNode; right?: ReactNode; children: ReactNode; page?: boolean; /** 옆에서 밀려 들어오는 화면 */ push?: boolean
   /** false면 안쪽을 스스로 스크롤하는 내용(지도·웹뷰 등) */
   scroll?: boolean
+  /** 제목 바로 아래 고정되는 것 (통계의 탭) */
+  fixed?: ReactNode
+  /** 머리줄 없이 안쪽 화면이 스스로 그린다 (창 안의 롤 화면) */
+  bare?: boolean
 }) {
   const c = useTheme()
   const insets = useSafeAreaInsets()
@@ -264,7 +268,7 @@ export function Sheet({ title, onClose, left, right, children, page, push: pushP
     onPanResponderTerminate: () => { Animated.timing(y, { toValue: 0, duration: 320, easing: iosCurve, useNativeDriver: true }).start() },
   })).current
   // left === null 이면 왼쪽 닫기를 숨긴다(웹 span 자리). HTML span은 안드로이드에서 호스트가 없어 앱이 죽는다.
-  const head = (
+  const head = bare ? null : (
     <View {...(page || push ? {} : drag.panHandlers)} style={{ minHeight: 64, paddingTop: page ? 8 : half && !tall ? 4 : 16, paddingBottom: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <View style={{ flex: 1, alignItems: 'flex-start' }}>{push ? (
         <Pressable accessibilityLabel="뒤로" onPress={onClose} style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.glass, borderWidth: 0.5, borderColor: c.glassLine, boxShadow: c.shadowGlass, transform: [{ scale: pressed ? 0.94 : 1 }] })}><Icon name="back" size={27} color={c.ink} /></Pressable>
@@ -301,6 +305,7 @@ export function Sheet({ title, onClose, left, right, children, page, push: pushP
           transform: move }}>
           {half && !tall ? <View style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: c.faint, opacity: 0.6, alignSelf: 'center', marginTop: 6 }} /> : null}
           {head}
+          {fixed ? <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>{fixed}</View> : null}
           {body}
         </Animated.View>
       </View>
@@ -372,7 +377,9 @@ export function measureAnchor(ref: RefObject<View | null>): Promise<MenuAnchor |
   })
 }
 
-export function Menu({ items, onClose, anchor }: {
+export function Menu({ items, onClose, anchor, sheetTop }: {
+  /** 창 안에서 열 때 창이 시작하는 만큼 내린다 */
+  sheetTop?: number
   /** section: 이 줄부터 새 칸 (칸 사이는 굵은 선, 아이폰 메뉴처럼) */
   items: { label: string; danger?: boolean; icon?: string; checked?: boolean; section?: boolean; onPress: () => void }[]; onClose: () => void
   /** 있으면 그 바로 아래, 없으면 오른쪽 위 */
@@ -393,17 +400,17 @@ export function Menu({ items, onClose, anchor }: {
     <Pressable onPress={onClose} style={{ flex: 1 }}>
       <Animated.View style={{ position: 'absolute', ...(anchor
         ? (anchor.x + anchor.w / 2 < screenW / 2 ? { left: Math.max(8, anchor.x) } : { right: Math.max(8, screenW - anchor.x - anchor.w) })
-        : { right: 16 }), top: anchor ? anchor.y : insets.top + 10, minWidth: 250, borderRadius: 30, overflow: 'hidden', boxShadow: '0px 12px 40px rgba(0,0,0,0.2)', transformOrigin: origin, opacity: scale.interpolate({ inputRange: [0.4, 0.8], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale }] }}>
+        : { right: 11 }), top: anchor ? anchor.y : insets.top + 4 + (sheetTop ?? 0), minWidth: 250, borderRadius: 30, overflow: 'hidden', boxShadow: '0px 12px 40px rgba(0,0,0,0.2)', transformOrigin: origin, opacity: scale.interpolate({ inputRange: [0.4, 0.8], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale }] }}>
         <Glass intensity={40} tint={c.dark ? 'dark' : 'light'} style={{ backgroundColor: c.glass, paddingVertical: 10 }}>
           {items.map((it, i) => [
             // 칸 사이는 얇은 선 (아이폰 메뉴와 같음)
             it.section ? <View key={`sep-${i}`} style={{ height: 1, marginHorizontal: 16, marginVertical: 6, backgroundColor: c.sep }} /> : null,
             <Pressable key={`${i}-${it.label}`} onPress={() => { onClose(); it.onPress() }}
-              style={({ pressed }) => ({ minHeight: 42, paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: pressed ? c.fill : 'transparent',
-                paddingLeft: 22 })}>
+              style={({ pressed }) => ({ minHeight: 42, paddingVertical: 8, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: it.icon && !marks ? 12 : 10, backgroundColor: pressed ? c.fill : 'transparent',
+                paddingLeft: it.icon && !marks ? 28 : 22 })}>
               {/* 고르는 메뉴(보기 방식 등): 왼쪽 체크 · 아이콘 · 이름 (아이폰 메뉴와 같은 모양) */}
               {marks ? <View style={{ width: 18 }}>{it.checked ? <Icon name="check" size={18} color={c.ink} /> : null}</View> : null}
-              {it.icon ? <Icon name={it.icon} size={20} color={c.safelight} /> : null}
+              {it.icon ? <Icon name={it.icon} size={marks ? 20 : 24} color={c.safelight} /> : null}
               <Text style={{ fontSize: 17, color: it.danger ? c.danger : c.ink }}>{it.label}</Text>
             </Pressable>,
           ])}

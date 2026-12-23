@@ -98,7 +98,7 @@ export function buckets(rolls: Roll[], range: [number, number], unit: BucketUnit
     const last = new Date(hi - 86_400_000)
     out.push({
       key: String(lo), start: lo, end: hi,
-      label: unit === 'year' ? `${from.getFullYear()}` : unit === 'month' ? `${from.getMonth() + 1}월` : `${from.getMonth() + 1}.${from.getDate()}`,
+      label: unit === 'year' ? `${from.getFullYear()}년` : unit === 'month' ? `${from.getMonth() + 1}월` : `${from.getMonth() + 1}. ${from.getDate()}.`,
       title: unit === 'year' ? `${from.getFullYear()}년` : unit === 'month' ? `${from.getFullYear()}년 ${from.getMonth() + 1}월`
         : `${pad(from.getMonth() + 1)}.${pad(from.getDate())} – ${pad(last.getMonth() + 1)}.${pad(last.getDate())}`,
       rolls: rolls.filter((r) => { const d = startOf(r); return d >= lo && d < hi }),
@@ -106,6 +106,28 @@ export function buckets(rolls: Roll[], range: [number, number], unit: BucketUnit
     from = to
   }
   return out
+}
+
+/** 막대 아래 글자를 몇 칸마다 적는지 (아이폰 차트와 같음). 글자는 그 칸들 가운데에 놓는다 */
+export const labelStep = (unit: BucketUnit, n: number) => (unit === 'year' ? 1 : unit === 'week' ? 2 : n > 14 ? 3 : 2)
+
+/** 도넛 조각 (아이폰 SectorMark와 같음: 안쪽 64%, 조각 사이 3, 모서리 둥글게 3). 각도는 0~1, 위쪽부터 시계 방향 */
+export function donutPath(from: number, to: number, size = 118): string {
+  const c = size / 2, R = c, r = R * 0.64, inset = 1.5, k = 3
+  const at = (rad: number, a: number) => `${(c + rad * Math.sin(a)).toFixed(2)} ${(c - rad * Math.cos(a)).toFixed(2)}`
+  const T = Math.PI * 2, a0 = from * T, a1 = to * T
+  const o = Math.asin(inset / R), i = Math.asin(inset / r)
+  if (a1 - a0 <= 2 * i) return ''
+  const ko = Math.min(k / R, (a1 - a0 - 2 * o) / 2), ki = Math.min(k / r, (a1 - a0 - 2 * i) / 2)
+  // 옆면은 반지름과 나란하므로 반지름마다 벌어지는 각도가 다르다
+  const edge = (rad: number) => Math.asin(inset / rad)
+  const big = (x: number) => (x > Math.PI ? 1 : 0)
+  return [
+    `M${at(R - k, a0 + edge(R - k))}`, `Q${at(R, a0 + o)} ${at(R, a0 + o + ko)}`,
+    `A${R} ${R} 0 ${big(a1 - a0 - 2 * (o + ko))} 1 ${at(R, a1 - o - ko)}`, `Q${at(R, a1 - o)} ${at(R - k, a1 - edge(R - k))}`,
+    `L${at(r + k, a1 - edge(r + k))}`, `Q${at(r, a1 - i)} ${at(r, a1 - i - ki)}`,
+    `A${r} ${r} 0 ${big(a1 - a0 - 2 * (i + ki))} 0 ${at(r, a0 + i + ki)}`, `Q${at(r, a0 + i)} ${at(r + k, a0 + edge(r + k))}`, 'Z',
+  ].join(' ')
 }
 
 /** 평균 며칠 (기록 없으면 '기록 없음') */

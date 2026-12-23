@@ -1,5 +1,5 @@
 // 웹 pages/RollDetail.tsx
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Text } from '../text'
 import { TextInput } from '../textInput'
@@ -15,7 +15,7 @@ import { resolvedDays, span } from '../core/rangeEdit'
 import { orderedDays } from '../core/timeline'
 import { Btn, CameraCover, Canister, DateInput, Field, Footnote, Group, IosSwitch, Progress, Row, RowText, Section, Segmented, StatusBadge, Sub, StepRow } from '../kit'
 import { Icon } from '../icons'
-import { Page } from '../page'
+import { EmbeddedPage, Page } from '../page'
 import { Confirm, Menu, Sheet, SheetBtn } from '../overlay'
 import { features } from '../core/features'
 import { RollGalleryButton, useRollInGallery } from '../GallerySave'
@@ -38,6 +38,7 @@ import { deleteRollFromGallery, replaceInGallery } from '../gallery'
 export function RollDetail({ id }: { id: string }) {
   const c = useTheme()
   const nav = useNav()
+  const embedded = useContext(EmbeddedPage)
   const roll = useLiveQuery(() => db.rolls.get(id), [id])
   usePhotoMetaSync(roll, nav.toast)
   const frames = useLiveQuery(() => db.frames.where('rollId').equals(id).sortBy('index'), [id]) ?? []
@@ -260,12 +261,12 @@ export function RollDetail({ id }: { id: string }) {
       </Section>
       ) : null}
 
-      {moreMenu ? <Menu onClose={() => setMoreMenu(false)} items={[
+      {moreMenu ? <Menu onClose={() => setMoreMenu(false)} sheetTop={embedded ? 10 : 0} items={[
         { label: '카메라 바꾸기', icon: 'camera', onPress: () => setPickCamera(true) },
         { label: '필름 바꾸기', icon: 'film', onPress: () => { if (roll.status === 'loaded' && roll.cameraId) setAskFilm(true); else setPickFilm(true) } },
         { label: '현상 수정', icon: 'building', onPress: () => setLabEdit(true) },
-        { label: '필름 장수', icon: 'film', onPress: () => setShotsEdit(true) },
-        { label: '필름 유통기한', icon: 'calendar', onPress: () => setExpiryEdit(true) },
+        { label: '필름 장수', icon: 'number', onPress: () => setShotsEdit(true) },
+        { label: '필름 유통기한', icon: 'calendarAlert', onPress: () => setExpiryEdit(true) },
         ...((roll.frameCount ?? 0) > 1 ? [{ label: '컷 순서 뒤집기', icon: 'sort', onPress: () => setConfirmReverse(true) }] : []),
         { label: '롤 삭제', icon: 'trash', danger: true, onPress: () => setConfirm(true) },
       ]} /> : null}

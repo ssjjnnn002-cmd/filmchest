@@ -69,7 +69,7 @@ interface Nav {
   dropZip: (id: string) => void
 }
 
-const NavContext = createContext<Nav>(null!)
+export const NavContext = createContext<Nav>(null!)
 export const useNav = () => useContext(NavContext)
 
 const tabs: { id: Tab; label: string; icon: string }[] = [

@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { subscribeWork } from '../core/work'
 import { pushOverlay } from '../backStack'
 import { lastTap, tick } from '../motion'
@@ -46,7 +46,11 @@ const icons: Record<string, IconDef> = {
 
   // 선 아이콘
   camera: { d: 'M5 7.4h2.5l1.4-2.1a1.8 1.8 0 0 1 1.5-.8h3.2a1.8 1.8 0 0 1 1.5.8l1.4 2.1H19a3 3 0 0 1 3 3v7.6a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-7.6a3 3 0 0 1 3-3z M12 17.6a3.4 3.4 0 1 0 0-6.8 3.4 3.4 0 0 0 0 6.8z' },
-  film: { d: 'M5 3.5h14a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z M7.5 3.5v17 M16.5 3.5v17 M3 8h4.5 M3 12h4.5 M3 16h4.5 M16.5 8H21 M16.5 12H21 M16.5 16H21' },
+  film: { d: 'M4.4 5h15.2a2.2 2.2 0 0 1 2.2 2.2v9.6a2.2 2.2 0 0 1-2.2 2.2H4.4a2.2 2.2 0 0 1-2.2-2.2V7.2A2.2 2.2 0 0 1 4.4 5z M6.8 5v14 M17.2 5v14 M2.2 8.5h4.6 M2.2 12h19.6 M2.2 15.5h4.6 M17.2 8.5h4.6 M17.2 15.5h4.6' },
+  /** 필름 장수 (#) */
+  number: { d: 'M10 3.5 7 20.5 M17 3.5 14 20.5 M4.2 8.8h16.3 M3.5 15.2h16.3' },
+  /** 필름 유통기한 (달력 + 느낌표) */
+  calendarAlert: { d: 'M12.5 19.5H5a2.2 2.2 0 0 1-2.2-2.2V7A2.2 2.2 0 0 1 5 4.8h13A2.2 2.2 0 0 1 20.2 7v4.5 M2.8 8h17.4 M3 6.4h17 M7 12h.01 M10.5 12h.01 M14 12h.01 M7 15.5h.01 M10.5 15.5h.01 M18.2 22a4.1 4.1 0 1 0 0-8.2 4.1 4.1 0 0 0 0 8.2z M18.2 15.8v2.4 M18.2 20h.01' },
   inbox: { d: 'M3 13.5 5.3 6.8A1.5 1.5 0 0 1 6.7 5.8H9 M15 5.8h2.3a1.5 1.5 0 0 1 1.4 1L21 13.5V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 13.5h5l1 2h6l1-2h5 M12 3v8 M9 8l3 3 3-3' },
   stack: { d: 'M6.8 8.6h10.4a2.2 2.2 0 0 1 2.2 2.2v8.2a2.2 2.2 0 0 1-2.2 2.2H6.8A2.2 2.2 0 0 1 4.6 19v-8.2a2.2 2.2 0 0 1 2.2-2.2z M6.8 5.6h10.4 M8.6 2.8h6.8' },
   group: { d: 'M4 5.5h7.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z M6 14h5.5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z M16 7h4a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z' },
@@ -70,7 +74,7 @@ const icons: Record<string, IconDef> = {
   /** 칩 펼침 (갤럭시 칩에서 씀, 웹 ChipSelect의 CSS 화살표와 같은 모양) */
   chevUpDown: { d: 'M8 9.5l4-4 4 4M8 14.5l4 4 4-4', width: 2 },
   moreDown: { d: 'M3 8l9 8.5L21 8', width: 1.7 },
-  moreUp: { d: 'M3 16.500l9-8.500 9 8.500', width: 1.7 },
+  moreUp: { d: 'M3 16.5l9-8.5 9 8.5', width: 1.7 },
   chevUp: { d: 'M6 15l6-6 6 6', width: 2.6 },
   chevDown: { d: 'M6 9l6 6 6-6', width: 2.6 },
   star: { d: 'M12 3.4l2.6 5.3 5.8.85-4.2 4.1 1 5.8L12 16.7l-5.2 2.75 1-5.8-4.2-4.1 5.8-.85z' },
@@ -136,9 +140,28 @@ export function StepRow({ label, value, onStep, lowDone, highDone, disabled, chi
 
 // --- 화면 머리 (iOS: 위에 동그란 유리 버튼, 아래 큰 제목. 스크롤하면 가운데 작은 제목)
 
-export function PageHeader({ title, onBack, left, actions, large = true }: {
+/** 열린 메뉴 바깥을 누르면 닫기만 한다 (그 자리의 버튼은 눌리지 않음, 아이폰 메뉴와 같음) */
+export function useMenuDismiss(open: boolean, close: () => void) {
+  const ref = useRef(close)
+  ref.current = close
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest?.('.menu')) return
+      e.preventDefault(); e.stopPropagation(); ref.current()
+    }
+    document.addEventListener('click', away, true)
+    return () => document.removeEventListener('click', away, true)
+  }, [open])
+}
+
+/** 창 안에서 옆으로 넘어온 화면이면 큰 제목 없이 가운데 작은 제목 (아이폰과 같음) */
+export const EmbeddedPage = createContext(false)
+
+export function PageHeader({ title, onBack, left, actions, large: wantLarge = true }: {
   title: string; onBack?: () => void; left?: ReactNode; actions?: ReactNode; large?: boolean
 }) {
+  const large = wantLarge && !useContext(EmbeddedPage)
   const [scrolled, setScrolled] = useState(!large)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const navRef = useRef<HTMLDivElement>(null)
@@ -184,16 +207,18 @@ export function GlassGroup({ children }: { children: ReactNode }) {
 // --- 시트 (아래에서 올라오는 창)
 
 /** 아이폰에서 작은 제목(가운데)으로 뜨는 창들. 나머지 입력 창은 왼쪽 큰 제목 */
-const inlineTitles = /^(스캔 불러오기|스캔 가져오기|통계와 기록|백업|클라우드 백업|개인정보|필름함 시작하기|구글로 로그인|밀착|프레임|컷 기록|필터|필름 · 컷|촬영 시간|카메라 ISO|렌즈$|장소$|개발자 모드|사진 \d|기존 롤|주소가|기록 옮기기|예전)/
+const inlineTitles = /^(스캔 불러오기|스캔 가져오기|통계|장비에 쓴 돈|백업|클라우드 백업|개인정보|필름함 시작하기|구글로 로그인|밀착|프레임|컷 기록|필터|필름 · 컷|촬영 시간|카메라 ISO|렌즈$|장소$|개발자 모드|사진 \d|기존 롤|주소가|기록 옮기기|예전)/
 /** 아이폰에서 창 안에서 옆으로 넘어가는 화면 (뒤로 버튼) */
-const pushTitles = /^(통계와 기록|백업 및 복구|클라우드 백업|개인정보 처리방침|노출계 시험|장비에 쓴 돈)$/
+const pushTitles = /^(통계|백업 및 복구|클라우드 백업|개인정보 처리방침|노출계 시험|장비에 쓴 돈)$/
 /** 아이폰에서 화면 절반만 올라오는 창들 */
 const halfTitles = /^(밀착 인화지로 만들기|프레임 만들기|필름 유통기한|필터|카메라 ISO|렌즈$|촬영 시간|롤 제목|개발자 모드)/
 
-export function Sheet({ title, onClose, left, right, children, wide, page, shield, push: pushProp }: {
+export function Sheet({ title, onClose, left, right, children, wide, page, shield, bare, push: pushProp }: {
   title: string; onClose: () => void; left?: ReactNode; right?: ReactNode; children: ReactNode; wide?: boolean
   /** 옆에서 밀려 들어오는 화면 (프로젝트처럼) */
   push?: boolean
+  /** 머리줄 없이 안쪽 화면이 스스로 그린다 (창 안의 롤 화면) */
+  bare?: boolean
   /** 화면을 꽉 채운다. 바깥 탭으로 닫히지 않는다. */
   page?: boolean
   /** 연 직후 남는 탭을 한 번 삼킨다. 파일 선택 직후 창이 닫히거나 가져오기가 눌리는 것을 막는다. */
@@ -236,7 +261,7 @@ export function Sheet({ title, onClose, left, right, children, wide, page, shiel
   const push = !!pushProp || pushTitles.test(title)
   const half = !page && halfTitles.test(title)
   const [tall, setTall] = useState(false)
-  const big = (!inlineTitles.test(title) || !!pushProp) && !half
+  const big = !bare && (!inlineTitles.test(title) || !!pushProp) && !half
   const [small, setSmall] = useState(!big)
   const bigRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -481,7 +506,7 @@ export function Sheet({ title, onClose, left, right, children, wide, page, shiel
     el.style.transform = ''
   }
 
-  const head = (
+  const head = bare ? null : (
     <div className="sheet-head" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
       <div className="left">{push ? <button className="glass-btn round back" onClick={onClose} aria-label="뒤로"><Icon name="back" size={22} /></button> : left ?? <button className="btn" onClick={onClose}>{right ? '취소' : '닫기'}</button>}</div>
       <h2 style={{ opacity: small ? 1 : 0 }}>{title}</h2>

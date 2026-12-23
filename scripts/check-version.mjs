@@ -12,6 +12,7 @@ const target = process.argv[2]
 if (target !== 'web' && target !== 'galaxy') stop('web 또는 galaxy를 적어 주세요')
 
 const v = JSON.parse(read('galaxy/app.json')).expo.version
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v)) stop(`버전은 A.B.C 숫자 세 개여야 해요: ${v}`)
 const all = {
   웹: read('web/vite.config.ts').match(/__APP_VERSION__: JSON\.stringify\('([^']+)/)?.[1],
   갤럭시: read('galaxy/src/core/version.ts').match(/APP_VERSION = '([^']+)/)?.[1],
@@ -34,5 +35,5 @@ const live = async (file) => {
 let up
 try { up = (target === 'web' ? await live('version.json') : undefined) ?? await live('apk.json') } catch (e) { stop(`올라간 버전을 확인하지 못했어요 (${e.message})`) }
 if (!up) stop('올라간 버전을 알 수 없어요')
-if (num(v) <= num(up)) stop(`${v}은 이미 올라간 버전(${up})보다 크지 않아요. node scripts/bump-version.mjs로 올려 주세요`)
+if (num(v) <= num(up)) stop(`${v}은 이미 올라간 버전(${up})보다 크지 않아요. node scripts/bump-version.mjs major|minor|patch로 올려 주세요`)
 console.log(`✓ 버전 ${up} → ${v}`)

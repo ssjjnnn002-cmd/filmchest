@@ -10,7 +10,7 @@ import { profileFor } from '../core/profiles'
 import { lensesFor } from '../core/lenses'
 import { Model3D } from '../ui/Viewers'
 import { useCameraPhoto } from '../photoStore'
-import { Confirm, Icon, PageHeader, Sheet, rollFilmName, toInputDate } from '../ui/common'
+import { Confirm, Icon, PageHeader, Sheet, rollFilmName, toInputDate, useMenuDismiss } from '../ui/common'
 import { RollRow } from '../ui/RollRow'
 import { CameraEdit } from './CameraEdit'
 import { PressMenu } from '../ui/PressMenu'
@@ -71,6 +71,7 @@ export function CameraDetail({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false)
   const [lensEdit, setLensEdit] = useState<Lens | 'pick' | null>(null)
   const [menu, setMenu] = useState(false)
+  useMenuDismiss(menu, () => setMenu(false))
   const [confirmBattery, setConfirmBattery] = useState(false)
   const allAccessories = useLiveQuery(() => db.filters.toArray(), []) ?? []
 

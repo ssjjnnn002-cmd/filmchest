@@ -123,7 +123,10 @@ struct SettingsView: View {
                     // 개발자 모드는 숨겨 둔다: 앱 버전을 5초 누르면 나타난다. 켜져 있으면 끌 때까지 늘 보인다
                     LabeledContent("앱 버전", value: Self.appVersion)
                         .contentShape(Rectangle())
-                        .onLongPressGesture(minimumDuration: 5) { withAnimation { showDevRow = true } }
+                        .onLongPressGesture(minimumDuration: 5, maximumDistance: 60) {
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            withAnimation { showDevRow = true }
+                        }
                     if devMode || showDevRow {
                         Button {
                             if devMode { confirmDevOff = true } else { devCode = ""; askDevCode = true }

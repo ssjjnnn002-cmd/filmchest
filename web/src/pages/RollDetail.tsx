@@ -7,7 +7,7 @@ import { exposureText, meterFrameTitle, meterProgress, meterShotsByOrder, shotRo
 import { ManualRecord, RollShotEdit } from './ManualRecord'
 import { features } from '../core/features'
 import { RollGalleryButton } from '../ui/GallerySave'
-import { CameraCover, Canister, cameraName, Confirm, Sheet, toInputDate, GlassGroup, Icon, PageHeader, StatusBadge, bytesText, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations, StepRow } from '../ui/common'
+import { CameraCover, Canister, cameraName, Confirm, Sheet, toInputDate, GlassGroup, Icon, PageHeader, useMenuDismiss, StatusBadge, bytesText, dateRangeText, fmtDay, fmtDayTime, resolutionText, rollCameraFormat, rollFilm, rollFilmName, rollName, rollTitle, sortedLocations, StepRow } from '../ui/common'
 import { DayEdit, LabDropOff, LabField, LensChangeEdit, LocationGap, PlaceEdit, rememberLab, ShotsField } from './Editors'
 import { RollProjects } from './Projects'
 import { CustomFilmEdit } from './CustomFilmEdit'
@@ -49,6 +49,7 @@ export function RollDetail({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false)
   const [recording, setRecording] = useState(false)
   const [moreMenu, setMoreMenu] = useState(false)
+  useMenuDismiss(moreMenu, () => setMoreMenu(false))
   const [pickCamera, setPickCamera] = useState(false)
   const [reverting, setReverting] = useState(false)
   const [pickFilm, setPickFilm] = useState(false)
@@ -98,12 +99,12 @@ export function RollDetail({ id }: { id: string }) {
             <div style={{ position: 'relative' }}>
               <button aria-label="더 보기" onClick={() => setMoreMenu(!moreMenu)}><Icon name="more" /></button>
               {moreMenu && (
-                <div className="menu">
+                <div className="menu icon-menu">
                   <button className="row" onClick={() => { setMoreMenu(false); setPickCamera(true) }}><MenuIcon name="camera" />카메라 바꾸기</button>
                   <button className="row" onClick={() => { setMoreMenu(false); if (roll.status === 'loaded' && roll.cameraId) setAskFilm(true); else setPickFilm(true) }}><MenuIcon name="film" />필름 바꾸기</button>
                   <button className="row" onClick={() => { setMoreMenu(false); setLabEdit(true) }}><MenuIcon name="building" />현상 수정</button>
-                  <button className="row" onClick={() => { setMoreMenu(false); setShotsEdit(true) }}><MenuIcon name="film" />필름 장수</button>
-                  <button className="row" onClick={() => { setMoreMenu(false); setExpiryEdit(true) }}><MenuIcon name="calendar" />필름 유통기한</button>
+                  <button className="row" onClick={() => { setMoreMenu(false); setShotsEdit(true) }}><MenuIcon name="number" />필름 장수</button>
+                  <button className="row" onClick={() => { setMoreMenu(false); setExpiryEdit(true) }}><MenuIcon name="calendarAlert" />필름 유통기한</button>
                   {(roll.frameCount ?? 0) > 1 && <button className="row" onClick={() => { setMoreMenu(false); setConfirmReverse(true) }}><MenuIcon name="sort" />컷 순서 뒤집기</button>}
                   <button className="row danger" onClick={() => { setMoreMenu(false); setConfirm(true) }}><MenuIcon name="trash" />롤 삭제</button>
                 </div>
@@ -582,4 +583,4 @@ async function syncPhotoMeta(rollId: string, toast: (m: string) => void) {
   if (drive) void syncPhotosToDrive().catch(() => {})
 }
 
-const MenuIcon = ({ name }: { name: string }) => <span style={{ color: 'var(--safelight)', display: 'grid' }}><Icon name={name} size={21} /></span>
+const MenuIcon = ({ name }: { name: string }) => <span style={{ color: 'var(--safelight)', display: 'grid' }}><Icon name={name} size={24} /></span>

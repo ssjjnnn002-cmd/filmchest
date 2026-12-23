@@ -53,6 +53,8 @@ struct StatsView: View {
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.bar)
         }
+        .scrollContentBackground(.hidden)
+        .background(Theme.paper)
         .navigationTitle("통계")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)

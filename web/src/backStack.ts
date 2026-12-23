@@ -96,7 +96,8 @@ export function startBackStack(apply: (snap: BackSnap) => void) {
     serial = s.n
     applying = true
     for (const [id, close] of [...closers]) {
-      if (id !== s.overlay) {
+      // 번호는 연 차례라, 돌아간 창보다 먼저 연 것(그 아래 깔린 창)은 그대로 둔다
+      if (s.overlay == null || id > s.overlay) {
         closers.delete(id)
         close()
       }

@@ -264,7 +264,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   const cell = w ? (w - 4) / options.length : 0
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', backgroundColor: c.fill, borderRadius: 999, padding: 2 }}>
-      {cell ? <Animated.View style={{ position: 'absolute', top: 2, bottom: 2, left: 2, width: cell, borderRadius: 999, backgroundColor: c.cell, boxShadow: '0px 1px 5px rgba(0,0,0,0.08)', transform: [{ translateX: Animated.multiply(slide, cell) }] }} /> : null}
+      {cell ? <Animated.View style={{ position: 'absolute', top: 2, bottom: 2, left: 2, width: cell, borderRadius: 999, backgroundColor: c.dark ? '#69696E' : c.cell, boxShadow: '0px 1px 5px rgba(0,0,0,0.08)', transform: [{ translateX: Animated.multiply(slide, cell) }] }} /> : null}
       {options.map(([id, name]) => (
         <Pressable key={id} onPress={() => onChange(id)} style={{ flex: 1, minWidth: 0, height: 28, alignItems: 'center', justifyContent: 'center' }}>
           <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: id === value ? '600' : '500', color: c.ink }}>{name}</Text>
