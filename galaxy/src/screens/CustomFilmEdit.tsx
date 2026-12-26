@@ -5,6 +5,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { db } from '../data'
 import type { CustomFilmRow } from '../core/films'
 import { customStock } from '../core/films'
+import { ShotsField } from './Editors'
 import { uid } from '../core/types'
 import { Canister, Chip, Field, Group, RangeSlider, Row, RowText, Section, Toggle } from '../kit'
 import { Icon } from '../icons'
@@ -20,12 +21,13 @@ export function CustomFilmEdit({ row, onClose }: { row?: CustomFilmRow; onClose:
   const [iso, setIso] = useState(row?.iso ?? 400)
   const [color, setColor] = useState(row?.color ?? '#FDB913')
   const [bw, setBw] = useState(row?.bw ?? false)
+  const [shots, setShots] = useState(row?.exposures ?? 36)
   const [confirm, setConfirm] = useState(false)
   const [picker, setPicker] = useState(false)
   const preview = customStock({ id: row?.id ?? 'custom-preview', name: name.trim() || '내 필름', iso, color, bw, createdAt: 0 })
 
   const save = async () => {
-    const value: CustomFilmRow = { id: row?.id ?? `custom-${uid()}`, name: name.trim(), iso, color, bw, createdAt: row?.createdAt ?? Date.now() }
+    const value: CustomFilmRow = { id: row?.id ?? `custom-${uid()}`, name: name.trim(), iso, color, bw, exposures: shots || undefined, createdAt: row?.createdAt ?? Date.now() }
     await db.customFilms.put(value)
     onClose(value.id)
   }
@@ -43,11 +45,12 @@ export function CustomFilmEdit({ row, onClose }: { row?: CustomFilmRow; onClose:
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={{ gap: 6, paddingHorizontal: 18, paddingBottom: 12 }}>
             {isoChoices.map((v) => <Chip key={v} label={String(v)} flat active={v === iso} onPress={() => setIso(v)} />)}
           </ScrollView>
+          <ShotsField format="135" value={shots} onChange={setShots} />
           <Toggle label="흑백 필름" value={bw} onChange={setBw} />
         </Group>
       </Section>
       <Section title="필름통 색">
-        <Group style={{ padding: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+        <Group plain style={{ padding: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
           {palette.map((p) => {
             const on = p.toLowerCase() === color.toLowerCase()
             return (

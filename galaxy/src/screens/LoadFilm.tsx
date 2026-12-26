@@ -9,7 +9,7 @@ import { FilmPicker } from '../FilmPickGrid'
 import type { Roll } from '../core/types'
 import { formatInfo, uid } from '../core/types'
 import { allFilms, filmById, filmDisplayName, popularFilms } from '../core/films'
-import { hasExpiredLot, lotShots, lotToUse, stockCount } from '../core/filmStock'
+import { filmShots, hasExpiredLot, lotShots, lotToUse, stockCount } from '../core/filmStock'
 import { lensesFor } from '../core/lenses'
 import { Btn, CameraCover, Canister, Chip, DateInput, Field, Footnote, Group, Row, RowText, Section, Select, Toggle, StepRow } from '../kit'
 import { Confirm, Sheet, SheetBtn } from '../overlay'
@@ -74,7 +74,8 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
   // 장수: 뺄 재고에 적힌 장수가 먼저, 없으면 규격 기본값. 직접 고르면 그 값
   const [shotsPick, setShotsPick] = useState<number>()
   const camFormat = camera?.format ?? '135'
-  const shots = shotsPick ?? lotShots(film ? lotToUse(lots, film.id, camFormat) : undefined, camFormat)
+  const useLot = film ? lotToUse(lots, film.id, camFormat) : undefined
+  const shots = shotsPick ?? (useLot ? lotShots(useLot, camFormat) : filmShots(film?.id, camFormat))
   useEffect(() => setShotsPick(undefined), [filmId, camFormat])
   const [confirmExpired, setConfirmExpired] = useState(false)
   const [addingCamera, setAddingCamera] = useState(false)
@@ -182,8 +183,8 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
       {true ? (
         <Section foot={today && isToday ? (locationAvailable() ? '지금 시각과 현재 위치를 첫 촬영일로 기록해요.' : '지금 시각을 첫 촬영일로 기록해요. 장소는 롤 화면에서 넣을 수 있어요.') : undefined}>
           <Group>
-            <StepRow label="감도" value={film ? `ISO ${shotISO ?? film.iso}${push !== 0 ? ` (${push > 0 ? '+' : ''}${push} 스톱)` : ''}` : '선택 안 됨'} disabled={!film} lowDone={push <= -2} highDone={push >= 3} onStep={(d) => setPush(Math.min(3, Math.max(-2, push + d)))} />
             <ShotsField format={camFormat} value={shots} onChange={setShotsPick} />
+            <StepRow label="감도" value={film ? `ISO ${shotISO ?? film.iso}${push !== 0 ? ` (${push > 0 ? '+' : ''}${push} 스톱)` : ''}` : '선택 안 됨'} disabled={!film} lowDone={push <= -2} highDone={push >= 3} onStep={(d) => setPush(Math.min(3, Math.max(-2, push + d)))} />
             <Toggle label="오늘을 촬영일로 설정하기" value={today} onChange={setToday} />
             {today ? <Field label="날짜"><DateInput value={startAt} max={Date.now()} onChange={setStartAt} /></Field> : null}
           </Group>

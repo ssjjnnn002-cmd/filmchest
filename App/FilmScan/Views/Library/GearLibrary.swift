@@ -840,6 +840,7 @@ struct FilmLotEditView: View {
     @State private var format: FilmFormat = .f135
     @State private var count = 1
     /// 한 롤이 몇 장짜리인지. 규격을 바꾸면 그 규격 기본값으로 (nil)
+    @State private var customEdit: CustomFilmTarget?
     @State private var shots: Int?
     @State private var lowAt = 1
     @State private var storage: FilmStorage = .fridge
@@ -864,7 +865,7 @@ struct FilmLotEditView: View {
                 }
                 // 이미 있는 재고는 필름 종류·포맷을 바꾸지 않는다 (직접 만든 필름은 다 고칠 수 있다)
                 if canPickFilm {
-                    FilmPickSection(filmID: Binding(get: { filmID.isEmpty ? nil : filmID }, set: { filmID = $0 ?? "" }),
+                    FilmPickSection(filmID: Binding(get: { filmID.isEmpty ? nil : filmID }, set: { filmID = $0 ?? "" }), customEdit: $customEdit,
                                     format: format, onFormat: { if $0 != format { format = $0; shots = nil } }) { EmptyView() }
                 } else if let stock = FilmStockCatalog.stock(id: filmID) {
                     Section {
@@ -896,7 +897,7 @@ struct FilmLotEditView: View {
                             .onChange(of: count) { _, v in if v < 0 || v > 99 { count = min(max(v, 0), 99) } }
                         Stepper("수량", value: $count, in: 0...99).labelsHidden()
                     }
-                    ShotsField(format: format, shots: Binding(get: { shots ?? format.framesPerRoll }, set: { shots = $0 }))
+                    ShotsField(format: format, shots: Binding(get: { shots ?? format.framesPerRoll(film: filmID) }, set: { shots = $0 }))
                     Stepper("부족 알림 \(lowAt)롤 이하", value: $lowAt, in: 0...20)
                     Picker("보관", selection: $storage) {
                         ForEach(FilmStorage.allCases) { Text($0.displayName).tag($0) }
@@ -914,6 +915,7 @@ struct FilmLotEditView: View {
                     Section { Button("재고 삭제", role: .destructive) { confirm = true } }
                 }
             }
+            .customFilmSheet($customEdit, filmID: Binding(get: { filmID.isEmpty ? nil : filmID }, set: { filmID = $0 ?? "" }))
             .navigationTitle(lot == nil ? "필름 추가" : "필름 수정")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
@@ -968,7 +970,7 @@ struct FilmLotEditView: View {
         }
         target.format = format
         target.count = count
-        target.exposures = shots.flatMap { $0 > 0 ? $0 : nil } ?? format.framesPerRoll
+        target.exposures = shots.flatMap { $0 > 0 ? $0 : nil } ?? format.framesPerRoll(film: filmID)
         target.lowAt = lowAt
         target.storage = storage
         target.storagePlace = storage == .custom ? storagePlace.nilIfBlank : nil

@@ -4,7 +4,7 @@ import { Icon } from './icons'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { Text } from './text'
-import { Canister, Chip, Field, Group, OptionsModal, Row, Section } from './kit'
+import { Canister, Chip, Field, Group, Line, OptionsModal, Row, Section } from './kit'
 import { GroupTitle } from './gearExtras'
 import { db } from './data'
 import { getPref, setPref, useLiveQuery } from './store'
@@ -115,6 +115,12 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
       <Group>
         {showAll ? (
           <>
+            {/* 직접 추가는 늘 맨 위 */}
+            <Row onPress={onAddCustom} style={{ justifyContent: 'center' }}>
+              <Icon name="plus" size={20} color={c.safelight} />
+              <Text style={{ fontSize: 17, color: c.safelight }}>직접 추가</Text>
+            </Row>
+            <Line />
             <Field label="필름 검색" value={search} onChangeText={setSearch} />
             {/* 정렬·묶기: 필름 재고 탭과 같은 기준, 가로로 넘겨 본다 (웹 .film-pick-bar) */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}
@@ -127,19 +133,18 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
             </ScrollView>
           </>
         ) : null}
-        {showAll ? sections.map((sec, i, all) => (
+        {showAll ? sections.map((sec, i) => (
           <View key={sec.title ?? i}>
             {sec.title ? <View style={{ marginTop: 10, marginHorizontal: 12 }}><GroupTitle>{`${sec.title} · ${sec.items.length}`}</GroupTitle></View> : null}
             <View onLayout={(e) => setGridW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 8, paddingHorizontal: 10 }}>
               {sec.items.map(cell)}
-              {i === all.length - 1 ? custom : null}
             </View>
           </View>
         )) : (
           // 추천 6개는 가로로 넘겨 본다 (아래 칸이 바로 보이게)
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 16 }} contentContainerStyle={{ gap: 6, paddingVertical: 15 }}>
-            {visible.map((film) => cell({ film }))}
             {custom}
+            {visible.map((film) => cell({ film }))}
           </ScrollView>
         )}
         {picked?.id.startsWith('custom-') ? (

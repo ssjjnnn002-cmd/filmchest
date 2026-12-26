@@ -162,12 +162,14 @@ extension FilmStockCatalog {
                   style: CanisterStyle(body: "#1F4E9C", band: "#F5F5F2", text: "#FFFFFF", bandText: "#1F4E9C")),
         FilmStock(id: "konica-centuria-200", brand: "Konica", name: "Centuria 200", iso: 200, process: .c41, formats: [.f135],
                   style: CanisterStyle(body: "#1F4E9C", band: "#F2A71B", text: "#FFFFFF", bandText: "#1B1B1B")),
+        FilmStock(id: "daiso-dcf-100", brand: "Daiso", name: "DCF 100", iso: 100, process: .c41, formats: [.f135],
+                  style: CanisterStyle(body: "#F1EFE6", band: "#B8932B", text: "#1B1B1B", bandText: "#FFFFFF")),
         FilmStock(id: "konica-centuria-400", brand: "Konica", name: "Centuria 400", iso: 400, process: .c41, formats: [.f135],
                   style: CanisterStyle(body: "#1F4E9C", band: "#E2231A", text: "#FFFFFF", bandText: "#FFFFFF")),
     ]
 
     /// 단종됐지만 기한 지난 재고로 아직 구할 수 있는 필름
-    public static let discontinuedIDs: Set<String> = ["fuji-pro-400h", "kodak-portra-160nc", "kodak-portra-160vc", "kodak-portra-400nc", "kodak-portra-400vc", "kodak-portra-400uc", "kodak-ektar-25", "kodak-gold-100", "kodak-max-800", "kodak-ektacolor-pro-160", "kodak-bw400cn", "kodak-plus-x-125", "kodak-ektachrome-e100vs", "kodak-ektachrome-e100g", "kodak-elite-chrome-100", "fuji-superia-800", "fuji-superia-1600", "fuji-superia-venus-800", "fuji-superia-reala-100", "fuji-natura-1600", "fuji-pro-160ns", "fuji-neopan-acros-100", "fuji-neopan-400", "fuji-neopan-1600", "fuji-velvia-100f", "fuji-astia-100f", "fuji-sensia-100", "fuji-provia-400x", "agfa-vista-plus-200", "agfa-vista-plus-400", "agfa-ultra-100", "agfa-rsx-ii-100", "konica-centuria-200", "konica-centuria-400"]
+    public static let discontinuedIDs: Set<String> = ["fuji-pro-400h", "kodak-portra-160nc", "kodak-portra-160vc", "kodak-portra-400nc", "kodak-portra-400vc", "kodak-portra-400uc", "kodak-ektar-25", "kodak-gold-100", "kodak-max-800", "kodak-ektacolor-pro-160", "kodak-bw400cn", "kodak-plus-x-125", "kodak-ektachrome-e100vs", "kodak-ektachrome-e100g", "kodak-elite-chrome-100", "fuji-superia-800", "fuji-superia-1600", "fuji-superia-venus-800", "fuji-superia-reala-100", "fuji-natura-1600", "fuji-pro-160ns", "fuji-neopan-acros-100", "fuji-neopan-400", "fuji-neopan-1600", "fuji-velvia-100f", "fuji-astia-100f", "fuji-sensia-100", "fuji-provia-400x", "agfa-vista-plus-200", "agfa-vista-plus-400", "agfa-ultra-100", "agfa-rsx-ii-100", "konica-centuria-200", "daiso-dcf-100", "konica-centuria-400"]
 }
 
 extension FilmStock {

@@ -15,6 +15,7 @@ struct CustomFilmEditView: View {
     @State private var color = Color(PlatformColor(hex: "#FDB913"))
     @State private var colorHex = "#FDB913"
     @State private var blackAndWhite = false
+    @State private var shots = 36
     @State private var confirmDelete = false
 
     private static let isoChoices = [50, 100, 125, 160, 200, 250, 400, 500, 800, 1600, 3200]
@@ -58,6 +59,7 @@ struct CustomFilmEditView: View {
                             }
                         }
                     }
+                    ShotsField(format: .f135, shots: $shots)
                     Toggle("흑백 필름", isOn: $blackAndWhite)
                 }
                 Section("필름통 색") {
@@ -108,6 +110,7 @@ struct CustomFilmEditView: View {
                 colorHex = item.colorHex
                 color = Color(PlatformColor(hex: item.colorHex))
                 blackAndWhite = item.isBlackAndWhite
+                shots = item.exposures ?? 36
             }
         }
     }
@@ -122,6 +125,7 @@ struct CustomFilmEditView: View {
             target = CustomFilmItem(name: trimmed, iso: iso, colorHex: colorHex, isBlackAndWhite: blackAndWhite)
             context.insert(target)
         }
+        target.exposures = shots > 0 ? shots : nil
         try? context.save()
         FilmStockCatalog.custom = ((try? context.fetch(FetchDescriptor<CustomFilmItem>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []).map(\.stock)
         onDone(target.id)

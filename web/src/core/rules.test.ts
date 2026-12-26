@@ -89,3 +89,14 @@ describe('아이폰·웹 백업 합치기', () => {
     expect((await tables.rolls.toArray())[0].cameraId).toBe(cams[0].id)
   })
 })
+
+describe('필름마다 처음 잡아 주는 장수', () => {
+  it('직접 만든 필름은 적은 장수, 다이소는 24장, 나머지는 규격 기본값', async () => {
+    const { setCustomFilms } = await import('./films')
+    const { filmShots } = await import('./filmStock')
+    setCustomFilms([{ id: 'custom-t', name: '시험', iso: 200, color: '#FDB913', exposures: 27, createdAt: 1 }])
+    expect([filmShots('custom-t', '135'), filmShots('custom-t', '135-half'), filmShots('custom-t', '120-66')]).toEqual([27, 54, 12])
+    expect([filmShots('daiso-dcf-100', '135'), filmShots('kodak-gold-200', '135'), filmShots(undefined, '135')]).toEqual([24, 36, 36])
+    setCustomFilms([])
+  })
+})

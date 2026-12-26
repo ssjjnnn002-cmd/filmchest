@@ -766,6 +766,13 @@ extension FilmFormat {
         }
     }
 
+    /// 필름을 골랐을 때 처음 잡아 주는 장수: 직접 만든 필름에 적은 장수, 다이소 DCF는 24장, 나머지는 규격 기본값 (웹 filmShots와 같음)
+    func framesPerRoll(film id: String?) -> Int {
+        let n = id == "daiso-dcf-100" ? 24 : id.flatMap { FilmStockCatalog.stock(id: $0)?.exposures }
+        guard let n, n > 0 else { return framesPerRoll }
+        return self == .f135 ? n : self == .halfFrame ? n * 2 : framesPerRoll
+    }
+
     /// 장수 고르기 추천 (규격에 따라 나오는 장수가 하나면 없음, 웹 shotChoices와 같음)
     var shotChoices: [Int] {
         switch self {

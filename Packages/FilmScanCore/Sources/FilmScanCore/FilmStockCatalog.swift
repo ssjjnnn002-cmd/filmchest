@@ -29,6 +29,8 @@ public struct FilmStock: Identifiable, Codable, Hashable, Sendable {
     public var process: FilmProcess
     public var formats: [FilmFormat]
     public var style: CanisterStyle
+    /// 35mm 한 롤이 몇 장짜리인지 (직접 만든 필름). 없으면 규격 기본값
+    public var exposures: Int?
 
     public init(id: String, brand: String, name: String, iso: Int, process: FilmProcess,
                 formats: [FilmFormat] = [.f135, .f120_66], style: CanisterStyle) {
@@ -202,7 +204,7 @@ public enum FilmStockCatalog {
     }
 
     /// 색 하나로 필름통 색 조합을 만든다 (글자는 바탕에 맞춰 검정/흰색). 웹앱 customStock과 같은 규칙.
-    public static func customStock(id: String, name: String, iso: Int, colorHex: String, blackAndWhite: Bool) -> FilmStock {
+    public static func customStock(id: String, name: String, iso: Int, colorHex: String, blackAndWhite: Bool, exposures: Int? = nil) -> FilmStock {
         func rgb(_ hex: String) -> (Double, Double, Double) {
             let v = Int(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0xFDB913
             return (Double((v >> 16) & 255) / 255, Double((v >> 8) & 255) / 255, Double(v & 255) / 255)
@@ -215,9 +217,11 @@ public enum FilmStockCatalog {
         }
         let light = lum(colorHex) > 0.55
         let band = shade(colorHex, light ? -0.28 : 0.22)
-        return FilmStock(id: id, brand: "", name: name, iso: iso, process: blackAndWhite ? .bw : .c41,
+        var stock = FilmStock(id: id, brand: "", name: name, iso: iso, process: blackAndWhite ? .bw : .c41,
                          style: CanisterStyle(body: colorHex, band: band, text: light ? "#1B1B1B" : "#F5F5F2",
                                               bandText: lum(band) > 0.55 ? "#1B1B1B" : "#FFFFFF"))
+        stock.exposures = exposures
+        return stock
     }
 
     /// 폴더명·파일명에 필름 이름이 있으면 그 필름. 여럿이면 숫자가 맞는 쪽, 그래도 겹치면 비운다.

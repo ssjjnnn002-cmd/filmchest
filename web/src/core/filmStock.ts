@@ -1,4 +1,5 @@
 // 필름 재고: 필름을 장착하면 재고에서 1롤 뺀다 (세 앱 같은 규칙)
+import { filmById } from './films'
 import { formatInfo, type FilmFormat, type FilmLot } from './types'
 
 /** 이 필름을 장착할 때 뺄 재고: 남은 수량이 있고, 포맷이 맞는 것 먼저, 유통기한이 이른 것 먼저. 장수를 골랐으면 그 장수인 것 먼저 */
@@ -25,3 +26,9 @@ export const stockCount = (lots: FilmLot[], filmId: string) => lots.filter((l) =
 
 /** 재고에 유통기한이 지난 이 필름이 있는지 */
 export const hasExpiredLot = (lots: FilmLot[], filmId: string, now = Date.now()) => lots.some((l) => l.filmId === filmId && l.count > 0 && !!l.expiresAt && l.expiresAt < now)
+
+/** 필름을 골랐을 때 처음 잡아 주는 장수: 직접 만든 필름에 적은 장수, 다이소 DCF는 24장, 나머지는 규격 기본값 (아이폰 framesPerRoll(film:)와 같음) */
+export function filmShots(filmId: string | undefined, format: FilmFormat): number {
+  const n = filmId === 'daiso-dcf-100' ? 24 : filmById(filmId)?.exposures
+  return n && format === '135' ? n : n && format === '135-half' ? n * 2 : formatInfo[format].count
+}

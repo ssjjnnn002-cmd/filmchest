@@ -5,7 +5,7 @@ export const searchAliases = {
   코닥: 'kodak', 후지필름: 'fujifilm', 후지컬러: 'fujicolor', 후지크롬: 'fujichrome', 후지: 'fuji', 일포드: 'ilford', 켄트미어: 'kentmere',
   하만: 'harman', 시네스틸: 'cinestill', 씨네스틸: 'cinestill', 로모그래피: 'lomography', 로모크롬: 'lomochrome', 로모: 'lomo',
   포마팬: 'fomapan', 포마: 'foma', 롤라이플렉스: 'rolleiflex', 롤라이: 'rollei', 아도: 'adox', 아그파포토: 'agfaphoto', 아그파: 'agfa',
-  페라니아: 'ferrania', 코스모포토: 'kosmofoto', 코스모: 'kosmo', 상하이: 'shanghai', 코니카: 'konica', 폴라로이드: 'polaroid', 인스탁스: 'instax',
+  페라니아: 'ferrania', 코스모포토: 'kosmofoto', 코스모: 'kosmo', 상하이: 'shanghai', 코니카: 'konica', 폴라로이드: 'polaroid', 다이소: 'daiso', 인스탁스: 'instax',
   // 필름 이름
   포트라: 'portra', 엑타크롬: 'ektachrome', 엑타르: 'ektar', 엑타: 'ekta', 골드: 'gold', 울트라맥스: 'ultramax', 울트라: 'ultra',
   컬러플러스: 'colorplus', 칼라플러스: 'colorplus', 코다컬러: 'kodacolor', 프로이미지: 'proimage', 트라이엑스: 'trix', 티맥스: 'tmax',

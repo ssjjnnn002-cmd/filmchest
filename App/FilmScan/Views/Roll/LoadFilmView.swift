@@ -26,6 +26,7 @@ struct LoadFilmView: View {
     @State private var pushPull = 0          // 증감 스톱
     /// 직접 고른 장수. 없으면 뺄 재고에 적힌 장수, 그것도 없으면 규격 기본값
     @State private var shotsPick: Int?
+    @State private var customEdit: CustomFilmTarget?
     @State private var startToday = true
     @State private var startDate = Date()
 
@@ -49,7 +50,7 @@ struct LoadFilmView: View {
 
     private var cameraFormat: FilmFormat { camera?.format ?? .f135 }
     private var shots: Int {
-        shotsPick ?? film.flatMap { FilmLotItem.toUse(lots, filmID: $0.id, format: cameraFormat) }?.shots(in: cameraFormat) ?? cameraFormat.framesPerRoll
+        shotsPick ?? film.flatMap { FilmLotItem.toUse(lots, filmID: $0.id, format: cameraFormat) }?.shots(in: cameraFormat) ?? cameraFormat.framesPerRoll(film: film?.id)
     }
 
     private var shotISO: Int? {
@@ -101,19 +102,19 @@ struct LoadFilmView: View {
                     }
                 }
 
-                FilmPickSection(filmID: $filmID, format: camera?.format ?? .f135) {
+                FilmPickSection(filmID: $filmID, customEdit: $customEdit, format: camera?.format ?? .f135) {
                     if let film, stockCount(film.id) > 0 { Text("재고 \(stockCount(film.id))롤 · 장착하면 1롤 빼요") }
                 }
 
                 // 필름을 고르기 전에도 보인다 (감도는 '선택 안 됨')
                 do {
                     Section {
+                        ShotsField(format: cameraFormat, shots: Binding(get: { shots }, set: { shotsPick = $0 }))
                         Stepper(value: $pushPull, in: -2...3) {
                             LabeledContent("감도", value: film.map { film in pushPull == 0 ? "ISO \(film.iso)"
                                            : "ISO \(shotISO ?? film.iso) (\(pushPull > 0 ? "+" : "")\(pushPull) 스톱)" } ?? "선택 안 됨")
                         }
                         .disabled(film == nil)
-                        ShotsField(format: cameraFormat, shots: Binding(get: { shots }, set: { shotsPick = $0 }))
                         Toggle("오늘을 촬영일로 설정하기", isOn: $startToday)
                         if startToday {
                             DatePicker("날짜", selection: $startDate, in: ...Date(), displayedComponents: .date)
@@ -130,6 +131,7 @@ struct LoadFilmView: View {
 
             }
             .filmForm()
+            .customFilmSheet($customEdit, filmID: $filmID)
             .filmKeyboard()
             .rollPaywall()
             .navigationTitle("필름 장착하기")

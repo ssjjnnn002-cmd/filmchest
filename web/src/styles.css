@@ -1298,7 +1298,7 @@ input[type="date"].input::-webkit-calendar-picker-indicator, input[type="datetim
 /* 묶음 안 추천·태그 줄: 위에 구분선, 이름 알약과 × 알약을 따로 */
 .group > .suggest { padding: 12px 16px; gap: 8px; }
 .group > * + .suggest { background: linear-gradient(var(--sep), var(--sep)) center top / calc(100% - 32px) .5px no-repeat; }
-.group > .suggest + .field::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: .5px; background: var(--sep); }
+.group > .suggest + .field::before, .group > .row + .field::before { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: .5px; background: var(--sep); }
 .group > .suggest + .field { position: relative; }
 .suggest .chip-row, .suggest .chip-row.active { height: 28px; padding: 0; gap: 2px; background: none; color: var(--muted); font-size: 15px; }
 .suggest .chip-row.active { color: var(--safelight); }

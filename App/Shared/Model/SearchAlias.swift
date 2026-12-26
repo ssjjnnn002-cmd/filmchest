@@ -59,6 +59,7 @@ enum SearchAlias {
         ("코스모", "kosmo"),
         ("상하이", "shanghai"),
         ("코니카", "konica"),
+        ("다이소", "daiso"),
         ("포트라", "portra"),
         ("엑타르", "ektar"),
         ("울트라", "ultra"),

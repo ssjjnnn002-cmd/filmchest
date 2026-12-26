@@ -4,7 +4,7 @@ import { db, kept } from '../db'
 import type { Roll } from '../core/types'
 import { uid } from '../core/types'
 import { filmById } from '../core/films'
-import { hasExpiredLot, lotShots, lotToUse, stockCount } from '../core/filmStock'
+import { filmShots, hasExpiredLot, lotShots, lotToUse, stockCount } from '../core/filmStock'
 import { CameraEdit } from './CameraEdit'
 import { ShotsField } from './Editors'
 import { CustomFilmEdit } from './CustomFilmEdit'
@@ -66,7 +66,8 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
   // 장수: 뺄 재고에 적힌 장수가 먼저, 없으면 규격 기본값. 직접 고르면 그 값
   const [shotsPick, setShotsPick] = useState<number>()
   const camFormat = camera?.format ?? '135'
-  const shots = shotsPick ?? lotShots(film ? lotToUse(lots, film.id, camFormat) : undefined, camFormat)
+  const useLot = film ? lotToUse(lots, film.id, camFormat) : undefined
+  const shots = shotsPick ?? (useLot ? lotShots(useLot, camFormat) : filmShots(film?.id, camFormat))
   useEffect(() => setShotsPick(undefined), [filmId, camFormat])
   const [confirmExpired, setConfirmExpired] = useState(false)
   const [addingCamera, setAddingCamera] = useState(false)
@@ -174,8 +175,8 @@ export function LoadFilm({ initialCameraId, onClose }: { initialCameraId?: strin
       {(
         <div className="section">
           <div className="group">
-            <StepRow label="감도" value={film ? `ISO ${shotISO ?? film.iso}${push !== 0 ? ` (${push > 0 ? '+' : ''}${push} 스톱)` : ''}` : '선택 안 됨'} disabled={!film} lowDone={push <= -2} highDone={push >= 3} onStep={(d) => setPush(Math.min(3, Math.max(-2, push + d)))} />
             <ShotsField format={camFormat} value={shots} onChange={setShotsPick} />
+            <StepRow label="감도" value={film ? `ISO ${shotISO ?? film.iso}${push !== 0 ? ` (${push > 0 ? '+' : ''}${push} 스톱)` : ''}` : '선택 안 됨'} disabled={!film} lowDone={push <= -2} highDone={push >= 3} onStep={(d) => setPush(Math.min(3, Math.max(-2, push + d)))} />
             <label className="toggle">
               <span>오늘을 촬영일로 설정하기</span>
               <input type="checkbox" className="switch" checked={today} onChange={(e) => setToday(e.target.checked)} />

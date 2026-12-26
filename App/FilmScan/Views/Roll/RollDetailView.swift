@@ -881,17 +881,19 @@ private struct RollFilmPicker: View {
     var onDone: (_ changed: Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var filmID: String?
+    @State private var customEdit: CustomFilmTarget?
 
     var body: some View {
         NavigationStack {
             Form {
-                FilmPickSection(filmID: $filmID, format: roll.format) {
+                FilmPickSection(filmID: $filmID, customEdit: $customEdit, format: roll.format) {
                     if (roll.frames ?? []).contains(where: { $0.assetIdentifier != nil }) {
                         Text("사진 앱에 저장한 사진의 필름 정보도 함께 바꿔요.")
                     }
                 }
             }
             .filmForm()
+            .customFilmSheet($customEdit, filmID: $filmID)
             .filmKeyboard()
             .navigationTitle("필름 바꾸기")
             .toolbar {

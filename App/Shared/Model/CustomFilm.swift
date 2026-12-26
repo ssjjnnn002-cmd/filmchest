@@ -13,6 +13,8 @@ final class CustomFilmItem {
     var iso: Int = 400
     var colorHex: String = "#FDB913"
     var isBlackAndWhite: Bool = false
+    /// 35mm 한 롤이 몇 장짜리인지 (24·36…). 없으면 규격 기본값
+    var exposures: Int?
     var createdAt: Date = Date()
 
     init(name: String, iso: Int, colorHex: String, isBlackAndWhite: Bool) {
@@ -23,7 +25,7 @@ final class CustomFilmItem {
     }
 
     var stock: FilmStock {
-        FilmStockCatalog.customStock(id: id, name: name, iso: iso, colorHex: colorHex, blackAndWhite: isBlackAndWhite)
+        FilmStockCatalog.customStock(id: id, name: name, iso: iso, colorHex: colorHex, blackAndWhite: isBlackAndWhite, exposures: exposures)
     }
 }
 
@@ -34,7 +36,7 @@ struct CustomFilmSync: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { sync() }
-            .onChange(of: items.map { "\($0.id)|\($0.name)|\($0.iso)|\($0.colorHex)|\($0.isBlackAndWhite)" }) { _, _ in sync() }
+            .onChange(of: items.map { "\($0.id)|\($0.name)|\($0.iso)|\($0.colorHex)|\($0.isBlackAndWhite)|\($0.exposures ?? 0)" }) { _, _ in sync() }
     }
 
     private func sync() { FilmStockCatalog.custom = items.map(\.stock) }

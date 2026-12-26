@@ -101,5 +101,7 @@ export const moreFilms = [
   ['jch-streetpan-400', 'JCH', 'StreetPan 400', 400, 'B&W', 'both', ['#F4C430', K, K, '#F4C430']],
   ['shanghai-gp3-100', 'Shanghai', 'GP3 100', 100, 'B&W', '120', ['#1F4E9C', W, '#FFFFFF', '#1F4E9C']],
   ['konica-centuria-200', 'Konica', 'Centuria 200', 200, 'C-41', '35', ['#1F4E9C', '#F2A71B', '#FFFFFF', K], true],
+  // 다이소 100엔 필름 (ダイソー カラーフィルム DCF, 24장). 현상 방식은 상자 앞면에 없어 일반 컬러 네거티브로 봄
+  ['daiso-dcf-100', 'Daiso', 'DCF 100', 100, 'C-41', '35', ['#F1EFE6', '#B8932B', K, '#FFFFFF'], true],
   ['konica-centuria-400', 'Konica', 'Centuria 400', 400, 'C-41', '35', ['#1F4E9C', '#E2231A', '#FFFFFF', '#FFFFFF'], true],
 ]

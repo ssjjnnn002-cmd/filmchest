@@ -49,6 +49,7 @@ enum DataBackup {
     }
     struct Film: Codable {
         var id, name: String; var iso: Int; var colorHex: String; var isBlackAndWhite: Bool; var createdAt: Date
+        var exposures: Int?
     }
     struct Roll: Codable {
         var id: UUID; var cameraID, lensID: UUID?; var filmStockID: String; var shotISO: Int?; var statusRaw: String
@@ -100,7 +101,7 @@ enum DataBackup {
                 price: $0.price, seller: $0.seller, createdAt: $0.createdAt, exposures: $0.exposures)
         }
         f.films = all(CustomFilmItem.self).map {
-            Film(id: $0.id, name: $0.name, iso: $0.iso, colorHex: $0.colorHex, isBlackAndWhite: $0.isBlackAndWhite, createdAt: $0.createdAt)
+            Film(id: $0.id, name: $0.name, iso: $0.iso, colorHex: $0.colorHex, isBlackAndWhite: $0.isBlackAndWhite, createdAt: $0.createdAt, exposures: $0.exposures)
         }
         f.rolls = all(RollItem.self).filter { $0.deletedAt == nil }.map {
             Roll(id: $0.id, cameraID: $0.camera?.id, lensID: $0.lens?.id, filmStockID: $0.filmStockID, shotISO: $0.shotISO,
@@ -172,7 +173,7 @@ enum DataBackup {
         let films = all(CustomFilmItem.self)
         for x in f.films {
             let t = find(films, { let n = CustomFilmItem(name: x.name, iso: x.iso, colorHex: x.colorHex, isBlackAndWhite: x.isBlackAndWhite); n.id = x.id; return n }) { $0.id == x.id }
-            t.name = x.name; t.iso = x.iso; t.colorHex = x.colorHex; t.isBlackAndWhite = x.isBlackAndWhite; t.createdAt = x.createdAt
+            t.name = x.name; t.iso = x.iso; t.colorHex = x.colorHex; t.isBlackAndWhite = x.isBlackAndWhite; t.createdAt = x.createdAt; t.exposures = x.exposures ?? t.exposures
         }
         let camsNow = all(CameraItem.self), lensesNow = all(LensItem.self), rolls = all(RollItem.self)
         for r in f.rolls {

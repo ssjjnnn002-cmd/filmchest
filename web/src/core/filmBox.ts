@@ -6,7 +6,7 @@ import type { FilmStock } from './films'
 export const FILM_BOX_FONT = 'FilmBox Archivo'
 const F = `"${FILM_BOX_FONT}", "Archivo", "Helvetica Neue", Arial, sans-serif`
 type Ctx = CanvasRenderingContext2D
-type Opt = { size: number; weight?: number; wdth?: number; color: string; maxW?: number; align?: CanvasTextAlign; italic?: boolean; track?: number; base?: CanvasTextBaseline; stroke?: string }
+type Opt = { size: number; weight?: number; wdth?: number; color: string | CanvasGradient; maxW?: number; align?: CanvasTextAlign; italic?: boolean; track?: number; base?: CanvasTextBaseline; stroke?: string }
 
 const stretch = (w?: number) => (w == null ? 'normal' : w <= 66 ? 'extra-condensed' : w <= 80 ? 'condensed' : w <= 94 ? 'semi-condensed'
   : w >= 122 ? 'expanded' : w >= 108 ? 'semi-expanded' : 'normal')
@@ -216,11 +216,42 @@ function instantBox(ctx: Ctx, b: Box, bg: string, band: string, ink: string) {
   t(ctx, `ISO ${b.st.iso}`, b.x + b.w * 0.13, b.y + b.h * 0.85, { size: b.h * 0.08, weight: 700, color: ink })
 }
 
+/** 다이소 DCF (미색 바탕, 위아래 무지개 띠, 알록달록한 윗줄, 금색 큰 이름, 검은 장수 칸) */
+function daisoRainbow(ctx: Ctx, b: Box) {
+  rect(ctx, '#F1EFE6', b.x, b.y, b.w, b.h)
+  painted?.push('#B8932B')
+  const g = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0)
+  ;['#E5482D', '#F4D21F', '#2E9E4F', '#1F6FC4', '#2B3C9E', '#B3207F'].forEach((c, i, a) => g.addColorStop(i / (a.length - 1), c))
+  ctx.fillStyle = g
+  ctx.fillRect(b.x, b.y, b.w, b.h * 0.1)
+  ctx.fillRect(b.x, b.y + b.h * 0.9, b.w, b.h * 0.1)
+  // 윗줄: 글자마다 다른 색
+  const inks = ['#2E9E4F', '#F08A1D', '#D7262E', '#1F5FB5']
+  let x = b.x + b.w * 0.07
+  ;[...'DAISO COLOR FILM'].forEach((ch, i) => {
+    x += t(ctx, ch, x, b.y + b.h * 0.29, { size: b.h * 0.135, weight: 900, wdth: 78, color: inks[i % 4] }) + b.h * 0.012
+  })
+  // 금색 큰 이름 + 검은 그림자
+  const gold = ctx.createLinearGradient(0, b.y + b.h * 0.36, 0, b.y + b.h * 0.8)
+  for (const [o, c] of [[0, '#A8841F'], [0.55, '#E3CB5A'], [1, '#A07C1C']] as const) gold.addColorStop(o, c)
+  const big = { size: b.h * 0.58, weight: 900, wdth: 75, maxW: b.w * 0.5 }
+  t(ctx, 'DCF', b.x + b.w * 0.075, b.y + b.h * 0.795, { ...big, color: '#1B1B1B' })
+  t(ctx, 'DCF', b.x + b.w * 0.063, b.y + b.h * 0.78, { ...big, color: gold })
+  const rx = b.x + b.w * 0.94
+  const iw = t(ctx, '100', rx, b.y + b.h * 0.51, { size: b.h * 0.17, weight: 900, wdth: 100, color: '#A8841F', align: 'right' })
+  t(ctx, 'ISO', rx - iw - b.h * 0.04, b.y + b.h * 0.51, { size: b.h * 0.12, weight: 600, wdth: 85, color: '#1B1B1B', align: 'right' })
+  ctx.fillStyle = '#1B1B1B'
+  ctx.fillRect(b.x + b.w * 0.6, b.y + b.h * 0.57, b.w * 0.34, b.h * 0.22)
+  t(ctx, '24', b.x + b.w * 0.62, b.y + b.h * 0.755, { size: b.h * 0.21, weight: 800, wdth: 85, color: '#ffffff' })
+  t(ctx, 'EXP.', b.x + b.w * 0.92, b.y + b.h * 0.755, { size: b.h * 0.105, weight: 700, color: '#ffffff', align: 'right' })
+}
+
 // ───────── 필름별로 형식 고르기
 
 const KY = '#F6C000', KP = '#9B6CB6'
 function paint(ctx: Ctx, b: Box) {
   const st = b.st, s = st.style, id = st.id
+  if (id === 'daiso-dcf-100') return daisoRainbow(ctx, b)
   if (/portra/.test(id)) return proWide(ctx, b, id.includes('800') ? '#5B5FB8' : id.includes('160') ? '#C9A3D8' : KP, KY, '#ffffff', '#1a1a1a')
   if (/ektacolor|kodak-proimage/.test(id)) return proWide(ctx, b, s.band, KY, '#ffffff', '#1a1a1a')
   if (/ektar/.test(id)) return darkCenter(ctx, b, '#5A1A1E', KY, '#f3e6d8', '#B0161E')

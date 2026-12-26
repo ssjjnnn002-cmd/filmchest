@@ -19,6 +19,8 @@ export interface FilmStock {
   process: FilmProcess
   formats: FilmFormat[]
   style: CanisterStyle
+  /** 35mm 한 롤이 몇 장짜리인지 (직접 만든 필름). 없으면 규격 기본값 */
+  exposures?: number
 }
 
 const s = (body: string, band: string, text: string, bandText: string, cap = '#2B2B2B'): CanisterStyle => ({
@@ -137,6 +139,7 @@ export interface CustomFilmRow {
   iso: number
   color: string // 필름통 색 (#RRGGBB)
   bw?: boolean // 흑백
+  exposures?: number // 35mm 한 롤 장수 (24·36…)
   createdAt: number
 }
 
@@ -158,7 +161,7 @@ export function customStock(row: CustomFilmRow): FilmStock {
   const light = lum(row.color) > 0.55
   const band = shade(row.color, light ? -0.28 : 0.22)
   return {
-    id: row.id, brand: '', name: row.name, iso: row.iso, process: row.bw ? 'B&W' : 'C-41', formats: ['135', '120-66'],
+    id: row.id, brand: '', name: row.name, iso: row.iso, process: row.bw ? 'B&W' : 'C-41', formats: ['135', '120-66'], exposures: row.exposures,
     style: { body: row.color, band, text: light ? '#1B1B1B' : '#F5F5F2', bandText: lum(band) > 0.55 ? '#1B1B1B' : '#FFFFFF', cap: '#2B2B2B' },
   }
 }

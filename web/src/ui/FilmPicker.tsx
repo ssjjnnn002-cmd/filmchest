@@ -87,6 +87,10 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
       <div className="group">
         {showAll && (
           <>
+            {/* 직접 추가는 늘 맨 위 */}
+            <button type="button" className="row accent" style={{ justifyContent: 'center' }} onClick={onAddCustom}>
+              <Icon name="plus" size={20} /> 직접 추가
+            </button>
             <div className="field">
               <label htmlFor="film-q">필름 검색</label>
               <input id="film-q" className="input" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -106,11 +110,17 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
             </div>
           </>
         )}
-        {sections.map((sec, i, all) => (
+        {sections.map((sec, i) => (
           <div key={sec.title ?? i}>
             {sec.title && <h3 className="group-title" style={{ margin: '10px 16px 0' }}>{sec.title} · {sec.items.length}</h3>}
             {/* 추천 6개는 가로로 넘겨 본다 (아래 칸이 바로 보이게) */}
             <div className={`film-grid ${showAll ? '' : 'scroll'}`}>
+              {!showAll && (
+                <button type="button" className="film-pick custom-add" onClick={onAddCustom}>
+                  <span className="custom-plus" aria-hidden="true">+</span>
+                  <span>직접 추가</span>
+                </button>
+              )}
               {sec.items.map((x) => { const f = x.film; return (
                 <button key={`${f.id}|${x.format ?? ''}`} type="button" className={`film-pick ${isOn(x) ? 'on' : ''}`}
                   onClick={() => onPick(f.id, x.format ?? (filmFits(f.formats, format) ? undefined : f.formats[0]))}>
@@ -119,12 +129,6 @@ export function FilmPicker({ format, anyFormat, filmId, onPick, onAddCustom, onE
                     {(stock[f.id] ?? 0) > 0 && <small className="film-stock">재고 {stock[f.id]}롤</small>}</span>
                 </button>
               ) })}
-              {i === all.length - 1 && (
-                <button type="button" className="film-pick custom-add" onClick={onAddCustom}>
-                  <span className="custom-plus" aria-hidden="true">+</span>
-                  <span>직접 추가</span>
-                </button>
-              )}
             </div>
           </div>
         ))}

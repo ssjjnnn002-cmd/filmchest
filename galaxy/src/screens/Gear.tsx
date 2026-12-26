@@ -13,6 +13,7 @@ import { lensesFor } from '../core/lenses'
 import { filmFits, filterDiameters, filterKinds, groupPrice, lensSpec, parseLens } from '../core/optics'
 import { parseRange, secText } from '../core/exposure'
 import type { FilmFormat, FilmLot, FilmStorage, GearFilter, Lens } from '../core/types'
+import { filmShots } from '../core/filmStock'
 import { ShotsField } from './Editors'
 import { FILTER_KIND, expiredSince, formatInfo, kindOf, priceText, priceValue, uid } from '../core/types'
 import { groupSections, lotKey, sortLots, type FilmLotSort, type GearGroup } from '../core/gearGroup'
@@ -528,7 +529,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
       id: lot?.id ?? uid(), filmId, format,
       count: Math.max(0, Math.min(99, Number(count) || 0)),
       lowAt: Math.max(0, Math.min(20, Number(lowAt) || 0)),
-      exposures: shots || formatInfo[format].count,
+      exposures: shots || filmShots(filmId, format),
       storage, storagePlace: storage === 'custom' ? storagePlace.trim() || undefined : undefined, expiresAt: expires,
       purchasedAt: date, price: groupPrice(price) || undefined, seller: seller.trim() || undefined,
       createdAt: lot?.createdAt ?? Date.now(),
@@ -568,7 +569,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
             <TextInput value={count} onChangeText={(t) => setCount(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad"
               style={{ width: 56, textAlign: 'right', fontSize: 17, color: c.ink, paddingVertical: 4 }} />
           </StepRow>
-          <ShotsField format={format} value={shots ?? formatInfo[format].count} onChange={setShots} />
+          <ShotsField format={format} value={shots ?? filmShots(filmId, format)} onChange={setShots} />
           <StepRow label={`부족 알림 ${Number(lowAt) || 0}롤 이하`} lowDone={(Number(lowAt) || 0) <= 0} highDone={(Number(lowAt) || 0) >= 20} onStep={(d) => setLowAt(String(Math.min(20, Math.max(0, (Number(lowAt) || 0) + d))))} />
           <Field label="보관"><Select value={storage} title="보관" onChange={setStorage} options={(Object.keys(storageName) as FilmStorage[]).map((k) => [k, storageName[k]] as [FilmStorage, string])} /></Field>
           {storage === 'custom' ? <Field label="보관 장소" value={storagePlace} onChangeText={setStoragePlace} placeholder="예: 카메라 가방" /> : null}

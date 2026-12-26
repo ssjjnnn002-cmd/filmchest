@@ -384,7 +384,7 @@ enum WebFormat {
             "storagePlace": x.storagePlace,
         ]) }
         let films: [[String: Any]] = all(CustomFilmItem.self).map { x in clean([
-            "id": x.id, "name": x.name, "iso": x.iso, "color": x.colorHex, "bw": x.isBlackAndWhite, "createdAt": ms(x.createdAt), "updatedAt": ms(x.updatedAt),
+            "id": x.id, "name": x.name, "iso": x.iso, "color": x.colorHex, "bw": x.isBlackAndWhite, "exposures": x.exposures, "createdAt": ms(x.createdAt), "updatedAt": ms(x.updatedAt),
         ]) }
         let rolls: [[String: Any]] = all(RollItem.self).map { r in clean([
             "id": id(r.id), "cameraId": r.camera.map { id($0.id) }, "cameraBrand": r.recordedCameraBrand.nilIfBlank,
@@ -527,7 +527,7 @@ enum WebFormat {
             let x = films.first { $0.id == fid } ?? { let n = CustomFilmItem(name: "", iso: 400, colorHex: "#FDB913", isBlackAndWhite: false); n.id = fid; context.insert(n); return n }()
             x.updatedAt = date(r["updatedAt"])
             x.name = str(r, "name") ?? ""; x.iso = int(r, "iso") ?? 400; x.colorHex = str(r, "color") ?? x.colorHex
-            x.isBlackAndWhite = r["bw"] as? Bool ?? false; x.createdAt = date(r["createdAt"]) ?? x.createdAt
+            x.isBlackAndWhite = r["bw"] as? Bool ?? false; x.exposures = int(r, "exposures") ?? x.exposures; x.createdAt = date(r["createdAt"]) ?? x.createdAt
         }
         let camsNow = all(CameraItem.self), lensesNow = all(LensItem.self), rolls = all(RollItem.self)
         for r in rows("rolls") {

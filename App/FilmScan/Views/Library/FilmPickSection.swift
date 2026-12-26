@@ -6,10 +6,30 @@ import FilmScanCore
 private let popularFilmIDs = ["kodak-portra-400", "kodak-gold-200", "ilford-hp5-plus", "kodak-ultramax-400",
                               "fuji-400", "kodak-trix-400", "cinestill-800t", "kodak-ektar-100"]
 
+/// 직접 추가·수정할 필름
+enum CustomFilmTarget: Identifiable {
+    case new, edit(CustomFilmItem)
+    var id: String { if case .edit(let item) = self { return item.id }; return "new" }
+}
+
+extension View {
+    /// 필름 직접 추가·수정 창. 목록(Form) 안의 줄이나 묶음에 붙이면 처음 열 때 두 번 떠서 저절로 닫히므로 Form에 붙인다
+    func customFilmSheet(_ target: Binding<CustomFilmTarget?>, filmID: Binding<String?>) -> some View {
+        sheet(item: target) { t in
+            switch t {
+            case .new: CustomFilmEditView(item: nil) { if let id = $0 { filmID.wrappedValue = id } }
+            case .edit(let item): CustomFilmEditView(item: item) { filmID.wrappedValue = $0 }
+            }
+        }
+    }
+}
+
 /// 필름 고르기 (필름 장착하기 · 필름 재고 추가가 같은 목록). 웹 ui/FilmPicker.tsx · 갤럭시 FilmPicker와 같음
 /// 접혀 있을 땐 추천 6개를 가로로, '더보기'를 누르면 검색 + 정렬·묶기 칩(가로 스크롤) + 묶음별 바둑판
 struct FilmPickSection<Footer: View>: View {
     @Binding var filmID: String?
+    /// 직접 추가·수정 창. 창은 쓰는 화면의 Form에 customFilmSheet로 붙인다
+    @Binding var customEdit: CustomFilmTarget?
     /// 카메라·재고의 규격 (이 규격에 맞는 필름만)
     var format: FilmFormat
     /// 재고 추가처럼 규격을 같이 고를 땐 모든 규격의 필름을 보여 주고, 고른 칸의 규격을 넘긴다
@@ -28,17 +48,10 @@ struct FilmPickSection<Footer: View>: View {
     @Query(sort: \CustomFilmItem.createdAt, order: .reverse) private var customFilms: [CustomFilmItem]
     @State private var search = ""
     @State private var showAll = false
-    @State private var customEdit: CustomTarget?
     /// 정렬·묶기는 필름 재고 탭과 같은 기준 (세 앱 같은 저장 이름)
     @AppStorage("filmPickGroup") private var group = GearGroup.brand.rawValue
     @AppStorage("filmPickBy") private var by = FilmLotSort.name.rawValue
     @AppStorage("filmPickDesc") private var descending = false
-
-    private enum CustomTarget: Identifiable {
-        case new, edit(CustomFilmItem)
-        var id: String { if case .edit(let item) = self { return item.id }; return "new" }
-    }
-
 
     private var stockByFilm: [String: Int] {
         lots.reduce(into: [:]) { $0[$1.filmStockID, default: 0] += max(0, $1.count) }
@@ -103,6 +116,10 @@ struct FilmPickSection<Footer: View>: View {
     var body: some View {
         Section {
             if showAll {
+                // 직접 추가는 늘 맨 위
+                Button("직접 추가", systemImage: "plus") { customEdit = .new }
+                    .frame(maxWidth: .infinity)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 TextField("필름 검색", text: $search)
                 // 정렬·묶기: 필름 재고 탭과 같은 기준, 가로로 넘겨 본다
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -130,14 +147,13 @@ struct FilmPickSection<Footer: View>: View {
                     .padding(.vertical, 2)
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-                ForEach(Array(sections.enumerated()), id: \.offset) { i, sec in
+                ForEach(Array(sections.enumerated()), id: \.offset) { _, sec in
                     VStack(alignment: .leading, spacing: 6) {
                         if let t = sec.title {
                             Text("\(t) · \(sec.items.count)").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 98), spacing: 8)], spacing: 8) {
                             ForEach(sec.items) { cell($0) }
-                            if i == sections.count - 1 { customCell }
                         }
                     }
                     .padding(.vertical, 4)
@@ -146,8 +162,8 @@ struct FilmPickSection<Footer: View>: View {
                 // 추천 6개는 가로로 넘겨 본다 (아래 칸이 바로 보이게)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 6) {
-                        ForEach(visible) { cell(PickItem(stock: $0)).frame(width: 108) }
                         customCell.frame(width: 108)
+                        ForEach(visible) { cell(PickItem(stock: $0)).frame(width: 108) }
                     }
                     .padding(.vertical, 4)
                 }
@@ -167,12 +183,6 @@ struct FilmPickSection<Footer: View>: View {
             Text(showAll ? "필름" : "필름 · 추천")
         } footer: {
             footer()
-        }
-        .sheet(item: $customEdit) { target in
-            switch target {
-            case .new: CustomFilmEditView(item: nil) { if let id = $0 { filmID = id } }
-            case .edit(let item): CustomFilmEditView(item: item) { filmID = $0 }
-            }
         }
     }
 

@@ -11,6 +11,7 @@ import { LensModel3D } from '../ui/Viewers'
 import { filterDiameters, filterKinds, groupPrice, lensSpec, parseLens } from '../core/optics'
 import { parseRange, secText } from '../core/exposure'
 import type { FilmFormat, FilmLot, FilmStorage, GearFilter, Lens } from '../core/types'
+import { filmShots } from '../core/filmStock'
 import { ShotsField } from './Editors'
 import { FILTER_KIND, expiredSince, formatInfo, kindOf, priceText, priceValue, uid } from '../core/types'
 import { glassPresets, isLensFilter } from '../core/filterLook'
@@ -599,7 +600,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
   const fixedFilm = lot && filmById(filmId) && !filmId.startsWith('custom-') ? filmById(filmId) : undefined
   const save = async () => {
     const data: FilmLot = {
-      id: lot?.id ?? uid(), filmId, format, count, exposures: shots || formatInfo[format].count, lowAt, storage, storagePlace: storage === 'custom' ? storagePlace.trim() || undefined : undefined, expiresAt: expires,
+      id: lot?.id ?? uid(), filmId, format, count, exposures: shots || filmShots(filmId, format), lowAt, storage, storagePlace: storage === 'custom' ? storagePlace.trim() || undefined : undefined, expiresAt: expires,
       purchasedAt: date, price: groupPrice(price) || undefined, seller: seller.trim() || undefined,
       createdAt: lot?.createdAt ?? Date.now(),
     }
@@ -640,7 +641,7 @@ function FilmEdit({ lot, onClose }: { lot?: FilmLot; onClose: () => void }) {
             <input aria-label="수량" className="input" inputMode="numeric" style={{ width: 56, textAlign: 'right', padding: '6px 0' }} value={count}
               onChange={(e) => setCount(Math.max(0, Math.min(99, Number(e.target.value.replace(/\D/g, '')) || 0)))} />
           </StepRow>
-          <ShotsField id="lot-shots" format={format} value={shots ?? formatInfo[format].count} onChange={setShots} />
+          <ShotsField id="lot-shots" format={format} value={shots ?? filmShots(filmId, format)} onChange={setShots} />
           <StepRow label={`부족 알림 ${lowAt}롤 이하`} lowDone={lowAt <= 0} highDone={lowAt >= 20} onStep={(d) => setLowAt(Math.max(0, Math.min(20, lowAt + d)))} />
           <div className="field">
             <label htmlFor="lot-keep">보관</label>

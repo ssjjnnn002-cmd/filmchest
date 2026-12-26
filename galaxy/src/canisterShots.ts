@@ -26,6 +26,7 @@ export const canisterShots: Record<string, number> = {
   'cinestill-800t-135': require('../assets/canisters/cinestill-800t-135.png'),
   'cinestill-bwxx-120': require('../assets/canisters/cinestill-bwxx-120.png'),
   'cinestill-bwxx-135': require('../assets/canisters/cinestill-bwxx-135.png'),
+  'daiso-dcf-100-135': require('../assets/canisters/daiso-dcf-100-135.png'),
   'ferrania-orto-50-135': require('../assets/canisters/ferrania-orto-50-135.png'),
   'ferrania-p30-135': require('../assets/canisters/ferrania-p30-135.png'),
   'ferrania-p33-135': require('../assets/canisters/ferrania-p33-135.png'),
